@@ -21,6 +21,17 @@ FCombatAxisFrame FCombatAxisSolver::BuildAxis(const FFixedVec2& Position, const 
     return Axis;
 }
 
+void FCombatAxisSolver::UpdateCameraReference(FMatchStateSnapshot& State)
+{
+    const FFixedVec2 Delta = State.Fighters[1].Position.GetXY() - State.Fighters[0].Position.GetXY();
+    if (Delta.Length() < FFixed32::FromRaw(10))
+    {
+        return;
+    }
+    const FFixedVec2 Centerline = Delta.GetNormalizedSafe();
+    State.CameraRightAxis = Centerline.Dot(State.CameraRightAxis) < FFixed32{} ? -Centerline : Centerline;
+}
+
 void FCombatAxisSolver::UpdateAxes(FMatchStateSnapshot& State, FCombatAxisFrame (&OutAxes)[2])
 {
     for (int32 Index = 0; Index < 2; ++Index)

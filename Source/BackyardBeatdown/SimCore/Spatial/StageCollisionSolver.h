@@ -44,6 +44,7 @@ struct FStageCollisionSolver
     static FFixed32 GetSignedWallDistance(const FBakedWallSegment& Wall, const FFixedVec2& Position);
     static bool ContainsCylinder(const FBakedStage& Stage, const FFixedVec2& Position, FFixed32 Radius, uint16 BrokenWallMask = 0);
     static void ResolveStageBounds(FMatchStateSnapshot& State, const FBakedStage& Stage, FFixed32 PushRadius);
+    static FFixedVec2 ClampPositionXY(const FBakedStage& Stage, const FFixedVec2& Position, FFixed32 Radius, uint16 BrokenWallMask);
     static void ResolveWallPushTransfer(FMatchStateSnapshot& State, const FBakedStage& Stage,
         const FMovementConfig& Config, const FFixedVec2 (&BeforeReclamp)[2], const FFixedVec3 (&BeforeMovement)[2]);
     static FWallProximityResult QueryWallProximity(const FBakedStage& Stage, const FFixedVec2& Pos,

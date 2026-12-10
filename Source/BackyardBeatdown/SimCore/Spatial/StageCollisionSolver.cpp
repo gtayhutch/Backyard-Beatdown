@@ -166,6 +166,11 @@ bool FStageCollisionSolver::ContainsCylinder(const FBakedStage& Stage, const FFi
     return true;
 }
 
+FFixedVec2 FStageCollisionSolver::ClampPositionXY(const FBakedStage& Stage, const FFixedVec2& Position, FFixed32 Radius, uint16 BrokenWallMask)
+{
+    return ClampXY(Stage, Position, Radius, BrokenWallMask);
+}
+
 void FStageCollisionSolver::ResolveStageBounds(FMatchStateSnapshot& State, const FBakedStage& Stage, FFixed32 PushRadius)
 {
     for (FFighterSimState& Fighter : State.Fighters)

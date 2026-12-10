@@ -148,6 +148,15 @@ def build():
     if not unreal.FighterAnimBaker.bake_move_root_motion(heavy):
         raise RuntimeError("Unable to align the advancing attack with fighter forward.")
     save(heavy)
+
+    cameras = actors.get_all_level_actors()
+    for camera in cameras:
+        if isinstance(camera, unreal.CameraActor) and camera.get_actor_label() == "Combat Test Camera":
+            camera.set_editor_property("auto_activate_for_player", unreal.AutoReceiveInput.DISABLED)
+    fighting_camera = next((camera for camera in cameras if isinstance(camera, unreal.FightingCameraActor)), None)
+    if not fighting_camera:
+        fighting_camera = actors.spawn_actor_from_class(unreal.FightingCameraActor, unreal.Vector(0, 480, 185))
+        fighting_camera.set_actor_label("Fighting Camera")
     if not levels.save_current_level():
         raise RuntimeError(f"Unable to save {LEVEL}.")
     unreal.log("Combat presentation ready with two animated fighters and baked advancing root motion.")

@@ -85,6 +85,7 @@ void FFightingSimulation::InitializeStage(const FBakedStage& InStage)
     }
     FCombatAxisFrame Axes[2];
     FCombatAxisSolver::UpdateAxes(CurrentSnapshot, Axes);
+    FCombatAxisSolver::UpdateCameraReference(CurrentSnapshot);
 }
 
 void FFightingSimulation::InitializeMoveset(int32 FighterIndex, FBakedMoveset InMoveset)
@@ -218,6 +219,7 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
             FrameHits = FCombatCollisionSolver::EvaluateCombatHits(CurrentSnapshot, Movesets);
             ResolvedHits = FCombatResolutionSolver::ResolveHits(CurrentSnapshot, FrameHits, Movesets, Stage, Axes, MovementConfig.PushRadius);
         }
+        FCombatAxisSolver::UpdateCameraReference(CurrentSnapshot);
     }
 }
 
