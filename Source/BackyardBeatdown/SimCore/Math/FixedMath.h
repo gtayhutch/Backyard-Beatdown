@@ -66,6 +66,10 @@ struct BACKYARDBEATDOWN_API FFixedVec2
     FFixed32 Y;
 
     bool operator==(const FFixedVec2&) const = default;
+    FFixedVec2 operator+(const FFixedVec2& Other) const { return {X + Other.X, Y + Other.Y}; }
+    FFixedVec2 operator-(const FFixedVec2& Other) const { return {X - Other.X, Y - Other.Y}; }
+    FFixedVec2 operator-() const { return {-X, -Y}; }
+    FFixedVec2 operator*(FFixed32 Scale) const { return {X * Scale, Y * Scale}; }
     FFixed32 Dot(const FFixedVec2& Other) const;
     FFixed32 Cross2D(const FFixedVec2& Other) const;
     int64 LengthSquared64() const;
@@ -81,6 +85,8 @@ struct BACKYARDBEATDOWN_API FFixedVec3
     FFixed32 Z;
 
     bool operator==(const FFixedVec3&) const = default;
+    FFixedVec2 GetXY() const { return {X, Y}; }
+    void SetXY(const FFixedVec2& XY) { X = XY.X; Y = XY.Y; }
     FFixed32 Dot(const FFixedVec3& Other) const;
     FFixedVec3 Cross(const FFixedVec3& Other) const;
     int64 LengthSquared64() const;

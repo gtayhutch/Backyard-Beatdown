@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Math/FixedMath.h"
+#include "../Spatial/MovementSolver.h"
 
 #include <type_traits>
 
@@ -21,6 +21,14 @@ struct FFighterSimState
     uint8 CurrentState = 0;
     uint8 Reserved[3] = {};
     int32 StateFrame = 0;
+    int32 MoveTimer = 0;
+    FFixedVec2 SavedForwardAxis{};
+    FFixed32 OrbitRadius{};
+    uint16 PreviousMovementInput = 0;
+    ESpatialMove SpatialMove = ESpatialMove::Neutral;
+    int8 OrbitSign = 0;
+    bool bLockFacingYaw = false;
+    uint8 MovementReserved[3] = {};
 };
 
 struct FMatchStateSnapshot
@@ -46,7 +54,9 @@ public:
     void SaveState(FMatchStateSnapshot& OutSnapshot) const;
     void LoadState(const FMatchStateSnapshot& InSnapshot);
     const FMatchStateSnapshot& GetCurrentSnapshot() const { return CurrentSnapshot; }
+    const FMovementConfig& GetMovementConfig() const { return MovementConfig; }
 
 private:
     FMatchStateSnapshot CurrentSnapshot{};
+    FMovementConfig MovementConfig{};
 };

@@ -16,7 +16,8 @@ FFightingSimulation::FFightingSimulation()
 {
     CurrentSnapshot.Fighters[0].Position.X = FFixed32::FromInt(-150);
     CurrentSnapshot.Fighters[1].Position.X = FFixed32::FromInt(150);
-    CurrentSnapshot.Fighters[1].FacingYaw = FFixed32::FromInt(-180);
+    FCombatAxisFrame Axes[2];
+    FCombatAxisSolver::UpdateAxes(CurrentSnapshot, Axes);
 }
 
 void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*bIsResimulating*/, bool bTestMotion)
@@ -50,6 +51,15 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
             Fighter.Position.X += Fighter.Velocity.X / FramesPerSecond;
             Fighter.Position.Y += Fighter.Velocity.Y / FramesPerSecond;
         }
+    }
+
+    if (!bTestMotion)
+    {
+        FCombatAxisFrame Axes[2];
+        FCombatAxisSolver::UpdateAxes(CurrentSnapshot, Axes);
+        FMovementSolver::StepMovement(CurrentSnapshot, Inputs, Axes, MovementConfig);
+        FMovementSolver::ResolvePushCylinders(CurrentSnapshot, MovementConfig);
+        FCombatAxisSolver::UpdateAxes(CurrentSnapshot, Axes);
     }
 }
 

@@ -1,5 +1,9 @@
 #include "FightingMatchManager.h"
 
+#include "DrawDebugHelpers.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
 #include "Math/UnrealMathUtility.h"
 #include "Templates/UnrealTemplate.h"
 
@@ -59,6 +63,10 @@ void AFightingMatchManager::BeginPlay()
 void AFightingMatchManager::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
+    if (bEnableDebugKeyboard)
+    {
+        ReadDebugKeyboard();
+    }
     constexpr double MaxFrameTime = 6 * kFixedDeltaSeconds;
     Accumulator += FMath::Clamp(static_cast<double>(DeltaTime), 0.0, MaxFrameTime);
     while (Accumulator >= kFixedDeltaSeconds)
@@ -67,6 +75,50 @@ void AFightingMatchManager::Tick(float DeltaTime)
         Accumulator -= kFixedDeltaSeconds;
     }
     RenderAlpha = static_cast<float>(Accumulator / kFixedDeltaSeconds);
+    if (bDrawSpatialDebug)
+    {
+        DrawSpatialDebug();
+    }
+}
+
+void AFightingMatchManager::ReadDebugKeyboard()
+{
+    const APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+    if (!Controller)
+    {
+        return;
+    }
+    const auto ReadKey = [Controller](const FKey& Key, EMovementInput Input)
+    {
+        return Controller->IsInputKeyDown(Key) ? static_cast<uint16>(Input) : uint16{};
+    };
+    CurrentInputs.PlayerInput[0] = ReadKey(EKeys::W, EMovementInput::Forward) |
+        ReadKey(EKeys::S, EMovementInput::Back) | ReadKey(EKeys::Q, EMovementInput::Left) |
+        ReadKey(EKeys::E, EMovementInput::Right) | ReadKey(EKeys::LeftShift, EMovementInput::DashForward) |
+        ReadKey(EKeys::LeftAlt, EMovementInput::Backdash) | ReadKey(EKeys::C, EMovementInput::Crouch) |
+        ReadKey(EKeys::SpaceBar, EMovementInput::Jump);
+}
+
+void AFightingMatchManager::DrawSpatialDebug() const
+{
+    const FMatchStateSnapshot& Snapshot = GetCurrentSnapshot();
+    const FMovementConfig& Config = Simulation.GetMovementConfig();
+    for (int32 Index = 0; Index < 2; ++Index)
+    {
+        const FFighterSimState& Fighter = Snapshot.Fighters[Index];
+        const FCombatAxisFrame Axis = FCombatAxisSolver::BuildAxis(Fighter.Position.GetXY(),
+            Snapshot.Fighters[1 - Index].Position.GetXY(), Fighter.SavedForwardAxis);
+        const FVector Base = Fighter.Position.ToFVector();
+        const FVector Top = Base + FVector(0.0, 0.0, Config.PushHeight.ToFloat());
+        DrawDebugCylinder(GetWorld(), Base, Top, Config.PushRadius.ToFloat(), 20, FColor::Yellow, false, -1.0f, 0, 1.5f);
+        const FVector Facing = FRotator(0.0, Fighter.FacingYaw.ToFloat(), 0.0).Vector();
+        const FVector Forward(Axis.ForwardAxis.X.ToFloat(), Axis.ForwardAxis.Y.ToFloat(), 0.0);
+        const FVector Right(Axis.RightAxis.X.ToFloat(), Axis.RightAxis.Y.ToFloat(), 0.0);
+        const FVector Center = (Base + Top) * 0.5;
+        DrawDebugDirectionalArrow(GetWorld(), Top, Top + Facing * 80.0, 12.0f, FColor::Blue, false, -1.0f, 0, 2.0f);
+        DrawDebugDirectionalArrow(GetWorld(), Center, Center + Forward * 80.0, 12.0f, FColor::Green, false, -1.0f, 0, 2.0f);
+        DrawDebugDirectionalArrow(GetWorld(), Center, Center + Right * 65.0, 12.0f, FColor::Red, false, -1.0f, 0, 2.0f);
+    }
 }
 
 void AFightingMatchManager::StepSimulation(const FFrameInputPair& Inputs, bool bIsResimulating)

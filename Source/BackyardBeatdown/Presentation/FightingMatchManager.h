@@ -21,9 +21,16 @@ public:
     const FMatchStateSnapshot& GetCurrentSnapshot() const { return Simulation.GetCurrentSnapshot(); }
     const FMatchStateSnapshot& GetPreviousSnapshot() const { return PreviousSnapshot; }
     float GetRenderAlpha() const { return RenderAlpha; }
+    void SetDebugMovementInput(const FFrameInputPair& Inputs) { CurrentInputs = Inputs; }
 
     UPROPERTY(EditAnywhere, Category="Simulation|Verification")
     bool bRunStartupSelfTest = false;
+
+    UPROPERTY(EditAnywhere, Category="Simulation|Verification")
+    bool bDrawSpatialDebug = false;
+
+    UPROPERTY(EditAnywhere, Category="Simulation|Verification")
+    bool bEnableDebugKeyboard = false;
 
     UFUNCTION(BlueprintCallable, Category="Simulation|Verification")
     bool RunSystem01DeterminismTest();
@@ -32,6 +39,9 @@ protected:
     void BeginPlay() override;
 
 private:
+    void ReadDebugKeyboard();
+    void DrawSpatialDebug() const;
+
     FFightingSimulation Simulation;
     FMatchStateSnapshot PreviousSnapshot{};
     FFrameInputPair CurrentInputs{};
