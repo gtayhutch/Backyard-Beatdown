@@ -4,6 +4,8 @@
 #include "../SimCore/Types/SimTypes.h"
 #include "FightingMatchManager.generated.h"
 
+class UStageDataAsset;
+
 inline constexpr double kFixedDeltaSeconds = 1.0 / kSimTickRate;
 
 UCLASS()
@@ -22,6 +24,10 @@ public:
     const FMatchStateSnapshot& GetPreviousSnapshot() const { return PreviousSnapshot; }
     float GetRenderAlpha() const { return RenderAlpha; }
     void SetDebugMovementInput(const FFrameInputPair& Inputs) { CurrentInputs = Inputs; }
+    const FBakedStage& GetBakedStage() const { return Simulation.GetStage(); }
+
+    UPROPERTY(EditAnywhere, Category="Simulation|Stage")
+    TObjectPtr<UStageDataAsset> StageDataAsset;
 
     UPROPERTY(EditAnywhere, Category="Simulation|Verification")
     bool bRunStartupSelfTest = false;
@@ -41,6 +47,11 @@ protected:
 private:
     void ReadDebugKeyboard();
     void DrawSpatialDebug() const;
+    void DrawStageDebug() const;
+
+    FMatchStateSnapshot DebugSavedState{};
+    uint8 PreviousStageDebugKeys = 0;
+    bool bHasDebugSavedState = false;
 
     FFightingSimulation Simulation;
     FMatchStateSnapshot PreviousSnapshot{};

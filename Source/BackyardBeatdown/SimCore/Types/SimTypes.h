@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Spatial/MovementSolver.h"
+#include "../Spatial/StageCollisionSolver.h"
 
 #include <type_traits>
 
@@ -37,6 +37,9 @@ struct FMatchStateSnapshot
     int32 MatchTimerFrames = 60 * kSimTickRate;
     FFighterSimState Fighters[2] = {};
     FSimRng RngState{};
+    uint16 BrokenWallMask = 0;
+    uint8 FloorBreakCount = 0;
+    uint8 ActiveStageZone = 0;
 };
 
 static_assert(std::is_trivially_copyable_v<FMatchStateSnapshot>);
@@ -50,13 +53,17 @@ class BACKYARDBEATDOWN_API FFightingSimulation
 public:
     FFightingSimulation();
 
+    void InitializeStage(const FBakedStage& InStage);
     void StepSimulation(const FFrameInputPair& Inputs, bool bIsResimulating, bool bTestMotion = false);
     void SaveState(FMatchStateSnapshot& OutSnapshot) const;
     void LoadState(const FMatchStateSnapshot& InSnapshot);
     const FMatchStateSnapshot& GetCurrentSnapshot() const { return CurrentSnapshot; }
     const FMovementConfig& GetMovementConfig() const { return MovementConfig; }
+    const FBakedStage& GetStage() const { return Stage; }
+    bool TryTriggerWallBreak(int32 SegmentIndex) { return FStageCollisionSolver::TryTriggerWallBreak(CurrentSnapshot, Stage, SegmentIndex); }
 
 private:
     FMatchStateSnapshot CurrentSnapshot{};
     FMovementConfig MovementConfig{};
+    FBakedStage Stage{};
 };

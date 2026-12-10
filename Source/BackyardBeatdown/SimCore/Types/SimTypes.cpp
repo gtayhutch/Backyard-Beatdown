@@ -14,8 +14,20 @@ uint32 ComputeSnapshotChecksum(const FMatchStateSnapshot& Snapshot)
 
 FFightingSimulation::FFightingSimulation()
 {
-    CurrentSnapshot.Fighters[0].Position.X = FFixed32::FromInt(-150);
-    CurrentSnapshot.Fighters[1].Position.X = FFixed32::FromInt(150);
+    InitializeStage(FBakedStage{});
+}
+
+void FFightingSimulation::InitializeStage(const FBakedStage& InStage)
+{
+    Stage = InStage;
+    MovementConfig.FloorZ = Stage.FloorZ;
+    CurrentSnapshot = FMatchStateSnapshot{};
+    for (int32 Index = 0; Index < 2; ++Index)
+    {
+        FFighterSimState& Fighter = CurrentSnapshot.Fighters[Index];
+        Fighter.Position.SetXY(Stage.SpawnXY[Index]);
+        Fighter.Position.Z = Stage.FloorZ;
+    }
     FCombatAxisFrame Axes[2];
     FCombatAxisSolver::UpdateAxes(CurrentSnapshot, Axes);
 }
@@ -57,8 +69,17 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
     {
         FCombatAxisFrame Axes[2];
         FCombatAxisSolver::UpdateAxes(CurrentSnapshot, Axes);
+        const FFixedVec3 BeforeMovement[2] = {CurrentSnapshot.Fighters[0].Position, CurrentSnapshot.Fighters[1].Position};
         FMovementSolver::StepMovement(CurrentSnapshot, Inputs, Axes, MovementConfig);
+        FStageCollisionSolver::ResolveStageBounds(CurrentSnapshot, Stage, MovementConfig.PushRadius);
         FMovementSolver::ResolvePushCylinders(CurrentSnapshot, MovementConfig);
+        if (!Stage.bIsInfiniteStage)
+        {
+            const FFixedVec2 BeforeReclamp[2] = {
+                CurrentSnapshot.Fighters[0].Position.GetXY(), CurrentSnapshot.Fighters[1].Position.GetXY()};
+            FStageCollisionSolver::ResolveStageBounds(CurrentSnapshot, Stage, MovementConfig.PushRadius);
+            FStageCollisionSolver::ResolveWallPushTransfer(CurrentSnapshot, Stage, MovementConfig, BeforeReclamp, BeforeMovement);
+        }
         FCombatAxisSolver::UpdateAxes(CurrentSnapshot, Axes);
     }
 }

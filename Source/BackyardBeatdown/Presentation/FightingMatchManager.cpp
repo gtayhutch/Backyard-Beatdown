@@ -1,6 +1,8 @@
 #include "FightingMatchManager.h"
 
+#include "../Data/StageDataAsset.h"
 #include "DrawDebugHelpers.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
@@ -43,6 +45,16 @@ namespace
             LargeVector.LengthSquared64() == std::numeric_limits<int64>::max() &&
             Normal.X.GetRawValue() == -577 && Normal.X == Normal.Y && Normal.Y == Normal.Z;
     }
+
+    const TCHAR* WallImpactName(EWallImpactType Impact)
+    {
+        switch (Impact)
+        {
+        case EWallImpactType::FlushWallSplat: return TEXT("FlushWallSplat");
+        case EWallImpactType::ObliqueWallSlide: return TEXT("ObliqueWallSlide");
+        default: return TEXT("None");
+        }
+    }
 }
 
 AFightingMatchManager::AFightingMatchManager()
@@ -54,6 +66,15 @@ AFightingMatchManager::AFightingMatchManager()
 void AFightingMatchManager::BeginPlay()
 {
     Super::BeginPlay();
+    if (StageDataAsset)
+    {
+        FBakedStage BakedStage;
+        if (StageDataAsset->Bake(BakedStage))
+        {
+            Simulation.InitializeStage(BakedStage);
+            Simulation.SaveState(PreviousSnapshot);
+        }
+    }
     if (bRunStartupSelfTest)
     {
         RunSystem01DeterminismTest();
@@ -78,6 +99,7 @@ void AFightingMatchManager::Tick(float DeltaTime)
     if (bDrawSpatialDebug)
     {
         DrawSpatialDebug();
+        DrawStageDebug();
     }
 }
 
@@ -97,6 +119,28 @@ void AFightingMatchManager::ReadDebugKeyboard()
         ReadKey(EKeys::E, EMovementInput::Right) | ReadKey(EKeys::LeftShift, EMovementInput::DashForward) |
         ReadKey(EKeys::LeftAlt, EMovementInput::Backdash) | ReadKey(EKeys::C, EMovementInput::Crouch) |
         ReadKey(EKeys::SpaceBar, EMovementInput::Jump);
+
+    constexpr uint8 Save = 1 << 0;
+    constexpr uint8 Break = 1 << 1;
+    constexpr uint8 Restore = 1 << 2;
+    const uint8 StageDebugKeys = (Controller->IsInputKeyDown(EKeys::R) ? Save : 0) |
+        (Controller->IsInputKeyDown(EKeys::B) ? Break : 0) |
+        (Controller->IsInputKeyDown(EKeys::T) ? Restore : 0);
+    const uint8 Pressed = StageDebugKeys & ~PreviousStageDebugKeys;
+    PreviousStageDebugKeys = StageDebugKeys;
+    if (Pressed & Save)
+    {
+        SaveState(DebugSavedState);
+        bHasDebugSavedState = true;
+    }
+    if (Pressed & Break)
+    {
+        Simulation.TryTriggerWallBreak(0);
+    }
+    if ((Pressed & Restore) && bHasDebugSavedState)
+    {
+        LoadState(DebugSavedState);
+    }
 }
 
 void AFightingMatchManager::DrawSpatialDebug() const
@@ -118,6 +162,60 @@ void AFightingMatchManager::DrawSpatialDebug() const
         DrawDebugDirectionalArrow(GetWorld(), Top, Top + Facing * 80.0, 12.0f, FColor::Blue, false, -1.0f, 0, 2.0f);
         DrawDebugDirectionalArrow(GetWorld(), Center, Center + Forward * 80.0, 12.0f, FColor::Green, false, -1.0f, 0, 2.0f);
         DrawDebugDirectionalArrow(GetWorld(), Center, Center + Right * 65.0, 12.0f, FColor::Red, false, -1.0f, 0, 2.0f);
+    }
+}
+
+void AFightingMatchManager::DrawStageDebug() const
+{
+    const FBakedStage& Stage = GetBakedStage();
+    if (Stage.bIsInfiniteStage)
+    {
+        return;
+    }
+    const FMatchStateSnapshot& State = GetCurrentSnapshot();
+    const double FloorZ = Stage.FloorZ.ToFloat();
+    const FVector Height(0.0, 0.0, 250.0);
+    for (int32 Index = 0; Index < Stage.WallCount; ++Index)
+    {
+        const FBakedWallSegment& Wall = Stage.Walls[Index];
+        const bool bBroken = (State.BrokenWallMask & (1u << Index)) != 0;
+        const FColor Color = bBroken ? FColor::Orange : FColor::Cyan;
+        const FVector Start(Wall.Start.X.ToFloat(), Wall.Start.Y.ToFloat(), FloorZ);
+        const FVector End(Wall.End.X.ToFloat(), Wall.End.Y.ToFloat(), FloorZ);
+        const FVector Mid = (Start + End + Height) * 0.5;
+        const FVector Normal(Wall.InwardNormal.X.ToFloat(), Wall.InwardNormal.Y.ToFloat(), 0.0);
+        DrawDebugLine(GetWorld(), Start, End, Color, false, -1.0f, 0, 2.0f);
+        DrawDebugLine(GetWorld(), Start + Height, End + Height, Color, false, -1.0f, 0, 2.0f);
+        DrawDebugLine(GetWorld(), Start, Start + Height, Color, false, -1.0f, 0, 2.0f);
+        DrawDebugDirectionalArrow(GetWorld(), Mid, Mid + Normal * 65.0, 12.0f, FColor::White, false, -1.0f, 0, 2.0f);
+    }
+
+    if (GEngine)
+    {
+        const uint64 MessageKey = GetUniqueID();
+        const FFighterSimState& Fighter = State.Fighters[0];
+        const FFixedVec2 Position = Fighter.Position.GetXY();
+        const FFixedVec2 Facing{FFixedTrig::Cos(Fighter.FacingYaw), FFixedTrig::Sin(Fighter.FacingYaw)};
+        const auto Query = [&Stage, &State, &Position, this](const FFixedVec2& Direction)
+        {
+            return FStageCollisionSolver::QueryWallProximity(Stage, Position, Direction,
+                Simulation.GetMovementConfig().PushRadius, State.BrokenWallMask);
+        };
+        const FWallProximityResult Wall = Query(Facing);
+        if (!Wall.bNearWall)
+        {
+            GEngine->AddOnScreenDebugMessage(MessageKey, 0.1f, FColor::White,
+                TEXT("Approach a wall to inspect impact angles.  R Save  |  B Break wall 0  |  T Restore"));
+            return;
+        }
+        const FFixedVec2 IntoWall = -Wall.WallInwardNormal;
+        const EWallImpactType Flush = Query(IntoWall).ImpactType;
+        const EWallImpactType Glance = Query(IntoWall.RotateByDegrees(FFixed32::FromInt(60))).ImpactType;
+        const EWallImpactType Away = Query(-IntoWall).ImpactType;
+        GEngine->AddOnScreenDebugMessage(MessageKey, 0.1f, FColor::White, FString::Printf(
+            TEXT("Wall %d / %.1f cm | Facing: %s | Head-on: %s | 60 degrees: %s | Away: %s"),
+            Wall.SegmentIndex, Wall.DistanceToWall.ToFloat(), WallImpactName(Wall.ImpactType),
+            WallImpactName(Flush), WallImpactName(Glance), WallImpactName(Away)));
     }
 }
 
