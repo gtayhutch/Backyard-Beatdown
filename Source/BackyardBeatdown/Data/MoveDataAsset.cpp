@@ -112,6 +112,13 @@ bool BakeMoveset(const UFighterMovesetDataAsset* Source, FBakedMoveset& OutMoves
         Move.bEndsInFullCrouch = Asset.bEndsInFullCrouch;
         Move.LaunchVelocity = FFixedVec3::FromFVector(Asset.LaunchVelocity);
         Move.CHLaunchVelocity = FFixedVec3::FromFVector(Asset.CHLaunchVelocity);
+        Move.BakedRootMotionDeltas.Reserve(FMath::Min(Move.TotalFrames(), Asset.BakedRootMotionDeltas.Num()));
+        for (int32 Frame = 0; Frame < Move.TotalFrames() && Asset.BakedRootMotionDeltas.IsValidIndex(Frame); ++Frame)
+        {
+            const FRootMotionFrameAuthoring& Delta = Asset.BakedRootMotionDeltas[Frame];
+            Move.BakedRootMotionDeltas.Add({{FFixed32::FromRaw(Delta.DeltaPositionRaw.X),
+                FFixed32::FromRaw(Delta.DeltaPositionRaw.Y), FFixed32::FromRaw(Delta.DeltaPositionRaw.Z)}, FFixed32::FromRaw(Delta.DeltaYawRaw)});
+        }
         Move.Hitboxes.Reserve(Asset.Hitboxes.Num());
         for (const FHitboxAuthoring& Hitbox : Asset.Hitboxes)
         {

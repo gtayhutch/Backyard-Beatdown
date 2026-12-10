@@ -3,6 +3,7 @@
 #include "CombatAxisSolver.h"
 
 struct FFrameInputPair;
+struct FBakedMoveset;
 
 // Temporary input bits until the command pipeline is added.
 enum class EMovementInput : uint16
@@ -47,6 +48,7 @@ struct FMovementSolver
 {
     static void StepMovement(FMatchStateSnapshot& State, const FFrameInputPair& Inputs,
         const FCombatAxisFrame (&Axes)[2], const FMovementConfig& Config);
+    static void ApplyAttackRootMotion(FMatchStateSnapshot& State, const FBakedMoveset (&Movesets)[2]);
     static FFixed32 GetPushOverlap(const FMatchStateSnapshot& State, const FMovementConfig& Config);
     static void ResolvePushCylinders(FMatchStateSnapshot& State, const FMovementConfig& Config);
 };

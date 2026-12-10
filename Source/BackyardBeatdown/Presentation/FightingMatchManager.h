@@ -28,6 +28,11 @@ public:
     void SetDebugMovementInput(const FFrameInputPair& Inputs) { CurrentInputs = Inputs; }
     const FBakedStage& GetBakedStage() const { return Simulation.GetStage(); }
     UFighterInputBridge* GetInputBridge() const { return InputBridge; }
+    const UFighterMovesetDataAsset* GetMovesetAsset(int32 FighterIndex) const;
+    uint32 GetVisualResetSerial() const { return VisualResetSerial; }
+    bool IsSimulationPaused() const { return bSimulationPaused; }
+    void SetSimulationPaused(bool bPause);
+    void StepPausedFrame();
     const FFrameHits& GetFrameHits() const { return Simulation.GetFrameHits(); }
     const FResolvedFrameHits& GetResolvedHits() const { return Simulation.GetResolvedHits(); }
     const FBakedMoveset& GetBakedMoveset(int32 FighterIndex) const { return Simulation.GetMoveset(FighterIndex); }
@@ -80,4 +85,6 @@ private:
     double Accumulator = 0;
     float RenderAlpha = 0;
     bool bTestMotion = false;
+    bool bSimulationPaused = false;
+    uint32 VisualResetSerial = 0;
 };

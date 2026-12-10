@@ -8,6 +8,19 @@
 
 class UMoveDataAsset;
 class UThrowDataAsset;
+class UAnimSequence;
+
+USTRUCT(BlueprintType)
+struct FRootMotionFrameAuthoring
+{
+    GENERATED_BODY()
+
+    UPROPERTY(VisibleAnywhere, Category="Root Motion")
+    FIntVector DeltaPositionRaw = FIntVector::ZeroValue;
+
+    UPROPERTY(VisibleAnywhere, Category="Root Motion")
+    int32 DeltaYawRaw = 0;
+};
 
 USTRUCT(BlueprintType)
 struct FHitboxAuthoring
@@ -65,6 +78,15 @@ class BACKYARDBEATDOWN_API UMoveDataAsset : public UPrimaryDataAsset
 public:
     UPROPERTY(EditAnywhere, Category="Command")
     FName MoveTag;
+
+    UPROPERTY(EditAnywhere, Category="Animation")
+    TObjectPtr<UAnimSequence> AnimSequence;
+
+    UPROPERTY(EditAnywhere, Category="Animation")
+    float RootMotionYawOffset = 0.0f;
+
+    UPROPERTY(VisibleAnywhere, Category="Animation")
+    TArray<FRootMotionFrameAuthoring> BakedRootMotionDeltas;
 
     UPROPERTY(EditAnywhere, Category="Command")
     uint8 RequiredDirection = 0;

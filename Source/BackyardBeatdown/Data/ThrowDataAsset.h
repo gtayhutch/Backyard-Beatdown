@@ -4,12 +4,17 @@
 #include "../SimCore/Combat/ThrowTypes.h"
 #include "ThrowDataAsset.generated.h"
 
+class UAnimSequence;
+
 UCLASS(BlueprintType)
 class BACKYARDBEATDOWN_API UThrowDataAsset : public UPrimaryDataAsset
 {
     GENERATED_BODY()
 
 public:
+    UPROPERTY(EditAnywhere, Category="Animation")
+    TObjectPtr<UAnimSequence> AnimSequence;
+
     UPROPERTY(EditAnywhere, Category="Throw")
     uint8 RequiredDirection = 0;
 

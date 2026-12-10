@@ -7,6 +7,8 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Math/UnrealMathUtility.h"
@@ -16,6 +18,28 @@ DEFINE_LOG_CATEGORY_STATIC(LogFightingSimulation, Log, All);
 
 namespace
 {
+    FAutoConsoleCommandWithWorld PauseSimulation(TEXT("Sim.Pause"), TEXT("Toggle pause on the fighting simulation."),
+        FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+        {
+            if (World)
+            {
+                for (TActorIterator<AFightingMatchManager> Match(World); Match; ++Match)
+                {
+                    Match->SetSimulationPaused(!Match->IsSimulationPaused());
+                }
+            }
+        }));
+    FAutoConsoleCommandWithWorld StepSimulationFrame(TEXT("Sim.StepOneFrame"), TEXT("Step a paused fighting simulation once."),
+        FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+        {
+            if (World)
+            {
+                for (TActorIterator<AFightingMatchManager> Match(World); Match; ++Match)
+                {
+                    Match->StepPausedFrame();
+                }
+            }
+        }));
     FFrameInputPair MakeTestInputs(int32 Frame)
     {
         return {{static_cast<uint16>((Frame / 7) & 1), static_cast<uint16>((Frame / 11 + 1) & 1)}};
@@ -102,13 +126,13 @@ void AFightingMatchManager::Tick(float DeltaTime)
         ReadDebugKeyboard();
     }
     constexpr double MaxFrameTime = 6 * kFixedDeltaSeconds;
-    Accumulator += FMath::Clamp(static_cast<double>(DeltaTime), 0.0, MaxFrameTime);
+    Accumulator += bSimulationPaused ? 0.0 : FMath::Clamp(static_cast<double>(DeltaTime), 0.0, MaxFrameTime);
     while (Accumulator >= kFixedDeltaSeconds)
     {
         StepSimulation(CurrentInputs, false);
         Accumulator -= kFixedDeltaSeconds;
     }
-    RenderAlpha = static_cast<float>(Accumulator / kFixedDeltaSeconds);
+    RenderAlpha = bSimulationPaused ? 1.0f : static_cast<float>(Accumulator / kFixedDeltaSeconds);
     if (bDrawSpatialDebug)
     {
         DrawSpatialDebug();
@@ -412,9 +436,41 @@ void AFightingMatchManager::SaveState(FMatchStateSnapshot& OutSnapshot) const
 void AFightingMatchManager::LoadState(const FMatchStateSnapshot& InSnapshot)
 {
     Simulation.LoadState(InSnapshot);
+    ++VisualResetSerial;
     PreviousSnapshot = InSnapshot;
     Accumulator = 0;
     RenderAlpha = 0;
+}
+
+const UFighterMovesetDataAsset* AFightingMatchManager::GetMovesetAsset(int32 FighterIndex) const
+{
+    return FighterIndex == 0 ? FighterOneMoveset.Get() : FighterIndex == 1 ? FighterTwoMoveset.Get() : nullptr;
+}
+
+void AFightingMatchManager::SetSimulationPaused(bool bPause)
+{
+    bSimulationPaused = bPause;
+    Accumulator = 0.0;
+    RenderAlpha = bPause ? 1.0f : 0.0f;
+    if (!bPause)
+    {
+        PreviousSnapshot = GetCurrentSnapshot();
+    }
+}
+
+void AFightingMatchManager::StepPausedFrame()
+{
+    if (!bSimulationPaused)
+    {
+        return;
+    }
+    if (bEnableDebugKeyboard)
+    {
+        ReadDebugKeyboard();
+    }
+    StepSimulation(CurrentInputs, false);
+    Accumulator = 0.0;
+    RenderAlpha = 1.0f;
 }
 
 bool AFightingMatchManager::RunSystem01DeterminismTest()

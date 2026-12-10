@@ -178,6 +178,23 @@ void FMovementSolver::StepMovement(FMatchStateSnapshot& State, const FFrameInput
     }
 }
 
+void FMovementSolver::ApplyAttackRootMotion(FMatchStateSnapshot& State, const FBakedMoveset (&Movesets)[2])
+{
+    for (int32 Index = 0; Index < 2; ++Index)
+    {
+        FFighterSimState& Fighter = State.Fighters[Index];
+        const FBakedMove* Move = Movesets[Index].GetMove(Fighter.ActiveMoveID);
+        if (!IsAttacking(Fighter.CurrentState) || !Move || !Move->BakedRootMotionDeltas.IsValidIndex(Fighter.StateFrame))
+        {
+            continue;
+        }
+        const FBakedRootMotionFrame& Delta = Move->BakedRootMotionDeltas[Fighter.StateFrame];
+        Fighter.Position.SetXY(Fighter.Position.GetXY() + Delta.DeltaPos.GetXY().RotateByDegrees(Fighter.FacingYaw));
+        Fighter.Position.Z += Delta.DeltaPos.Z;
+        Fighter.FacingYaw = FFixedTrig::NormalizeAngle180(Fighter.FacingYaw + Delta.DeltaYaw);
+    }
+}
+
 FFixed32 FMovementSolver::GetPushOverlap(const FMatchStateSnapshot& State, const FMovementConfig& Config)
 {
     const FFixedVec3& A = State.Fighters[0].Position;

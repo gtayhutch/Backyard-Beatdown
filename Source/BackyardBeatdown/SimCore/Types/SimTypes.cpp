@@ -169,6 +169,12 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
             }
         }
         FMovementSolver::StepMovement(CurrentSnapshot, MovementInputs, Axes, MovementConfig);
+        if (Inputs.bScreenRelative)
+        {
+            FCombatAxisSolver::UpdateAxes(CurrentSnapshot, Axes);
+            FCombatCollisionSolver::ApplyAttackTracking(CurrentSnapshot, Movesets, Axes);
+            FMovementSolver::ApplyAttackRootMotion(CurrentSnapshot, Movesets);
+        }
         FStageCollisionSolver::ResolveStageBounds(CurrentSnapshot, Stage, MovementConfig.PushRadius);
         FMovementSolver::ResolvePushCylinders(CurrentSnapshot, MovementConfig);
         if (!Stage.bIsInfiniteStage)
@@ -209,7 +215,6 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
         if (Inputs.bScreenRelative)
         {
             FThrowSolver::Tick(CurrentSnapshot, Movesets, Stage, Axes, MovementConfig.PushRadius);
-            FCombatCollisionSolver::ApplyAttackTracking(CurrentSnapshot, Movesets, Axes);
             FrameHits = FCombatCollisionSolver::EvaluateCombatHits(CurrentSnapshot, Movesets);
             ResolvedHits = FCombatResolutionSolver::ResolveHits(CurrentSnapshot, FrameHits, Movesets, Stage, Axes, MovementConfig.PushRadius);
         }

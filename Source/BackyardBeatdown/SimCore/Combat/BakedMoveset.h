@@ -7,6 +7,7 @@
 #include "../Input/SimInputTypes.h"
 #include "../Math/FixedMath.h"
 #include "../Types/SimCollisionTypes.h"
+#include "../Types/BakedRootMotion.h"
 
 class UFighterMovesetDataAsset;
 
@@ -26,6 +27,7 @@ struct FBakedMove
     int32 FirstBranch = 0;
     int32 BranchCount = 0;
     TArray<FHitboxDef> Hitboxes;
+    TArray<FBakedRootMotionFrame> BakedRootMotionDeltas;
     uint8 RequiredDirection = 0;
     uint8 RequiredButtonMask = 1;
     EMotionType RequiredMotion = EMotionType::None;
