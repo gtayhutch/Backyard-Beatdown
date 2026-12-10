@@ -4,6 +4,7 @@
 #include "MoveTypes.h"
 #include "../Input/SimInputTypes.h"
 #include "../Math/FixedMath.h"
+#include "../Types/SimCollisionTypes.h"
 
 class UFighterMovesetDataAsset;
 
@@ -22,6 +23,7 @@ struct FBakedMove
     int32 MoveID = -1;
     int32 FirstBranch = 0;
     int32 BranchCount = 0;
+    TArray<FHitboxDef> Hitboxes;
     uint8 RequiredDirection = 0;
     uint8 RequiredButtonMask = 1;
     EMotionType RequiredMotion = EMotionType::None;

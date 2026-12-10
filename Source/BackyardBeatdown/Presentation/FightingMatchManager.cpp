@@ -2,6 +2,7 @@
 
 #include "FighterInputBridge.h"
 #include "../Data/MoveDataAsset.h"
+#include "../SimCore/Combat/CombatCollisionSolver.h"
 #include "../Data/StageDataAsset.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/Engine.h"
@@ -113,6 +114,7 @@ void AFightingMatchManager::Tick(float DeltaTime)
         DrawSpatialDebug();
         DrawStageDebug();
         DrawInputDebug();
+        DrawCombatDebug();
     }
 }
 
@@ -170,6 +172,40 @@ void AFightingMatchManager::ReadDebugKeyboard()
         SaveState(Swapped);
         Swap(Swapped.Fighters[0].Position, Swapped.Fighters[1].Position);
         LoadState(Swapped);
+    }
+}
+
+void AFightingMatchManager::DrawCombatDebug() const
+{
+    const auto Draw = [this](const FSimCapsule& Capsule, FColor Color)
+    {
+        const FVector Start = Capsule.Start.ToFVector();
+        const FVector End = Capsule.End.ToFVector();
+        const FVector Delta = End - Start;
+        const float Radius = Capsule.Radius.ToFloat();
+        const FQuat Rotation = Delta.IsNearlyZero() ? FQuat::Identity :
+            FQuat::FindBetweenNormals(FVector::UpVector, Delta.GetSafeNormal());
+        DrawDebugCapsule(GetWorld(), (Start + End) * 0.5, static_cast<float>(Delta.Size() * 0.5) + Radius,
+            Radius, Rotation, Color, false, -1.0f, 0, 1.8f);
+    };
+    for (int32 Index = 0; Index < 2; ++Index)
+    {
+        const FFighterSimState& Fighter = GetCurrentSnapshot().Fighters[Index];
+        const FHurtboxProfile Hurt = FCombatCollisionSolver::GetHurtboxes(Fighter);
+        for (int32 Volume = 0; Volume < Hurt.Count; ++Volume)
+        {
+            Draw(Hurt.Capsules[Volume], FColor::Green);
+        }
+        if (const FBakedMove* Move = GetBakedMoveset(Index).GetMove(Fighter.ActiveMoveID))
+        {
+            for (const FHitboxDef& Hitbox : Move->Hitboxes)
+            {
+                if (Fighter.StateFrame >= Hitbox.ActiveStartFrame && Fighter.StateFrame <= Hitbox.ActiveEndFrame)
+                {
+                    Draw(FCombatCollisionSolver::ToWorld(Hitbox.LocalCapsule, Fighter), FColor::Red);
+                }
+            }
+        }
     }
 }
 
@@ -329,6 +365,17 @@ void AFightingMatchManager::StepSimulation(const FFrameInputPair& Inputs, bool b
 {
     Simulation.SaveState(PreviousSnapshot);
     Simulation.StepSimulation(Inputs, bIsResimulating, bTestMotion);
+    if (bDrawSpatialDebug && !bIsResimulating && GEngine)
+    {
+        const FFrameHits& Hits = GetFrameHits();
+        for (int32 Index = 0; Index < Hits.Count; ++Index)
+        {
+            const FHitEvent& Hit = Hits.Events[Index];
+            GEngine->AddOnScreenDebugMessage(INDEX_NONE, 1.25f, FColor::Red,
+                FString::Printf(TEXT("P%d hit P%d | move %d / hit %d%s"), Hit.AttackerIndex + 1,
+                    Hit.DefenderIndex + 1, Hit.MoveID, Hit.HitID, Hit.bIsSimultaneousTrade ? TEXT(" | trade") : TEXT("")));
+        }
+    }
 }
 
 void AFightingMatchManager::SaveState(FMatchStateSnapshot& OutSnapshot) const

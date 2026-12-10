@@ -28,6 +28,7 @@ public:
     void SetDebugMovementInput(const FFrameInputPair& Inputs) { CurrentInputs = Inputs; }
     const FBakedStage& GetBakedStage() const { return Simulation.GetStage(); }
     UFighterInputBridge* GetInputBridge() const { return InputBridge; }
+    const FFrameHits& GetFrameHits() const { return Simulation.GetFrameHits(); }
     const FBakedMoveset& GetBakedMoveset(int32 FighterIndex) const { return Simulation.GetMoveset(FighterIndex); }
 
     UPROPERTY(EditAnywhere, Category="Simulation|Stage")
@@ -62,6 +63,7 @@ private:
     void DrawSpatialDebug() const;
     void DrawStageDebug() const;
     void DrawInputDebug();
+    void DrawCombatDebug() const;
 
     UPROPERTY(VisibleAnywhere, Category="Simulation|Input")
     TObjectPtr<UFighterInputBridge> InputBridge;

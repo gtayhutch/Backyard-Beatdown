@@ -1,5 +1,6 @@
 #include "SimTypes.h"
 #include "../Combat/FighterStateMachine.h"
+#include "../Combat/CombatCollisionSolver.h"
 
 namespace
 {
@@ -72,6 +73,7 @@ void FFightingSimulation::InitializeStage(const FBakedStage& InStage)
     Stage = InStage;
     MovementConfig.FloorZ = Stage.FloorZ;
     CurrentSnapshot = FMatchStateSnapshot{};
+    FrameHits = {};
     for (int32 Index = 0; Index < 2; ++Index)
     {
         FFighterSimState& Fighter = CurrentSnapshot.Fighters[Index];
@@ -92,6 +94,7 @@ void FFightingSimulation::InitializeMoveset(int32 FighterIndex, FBakedMoveset In
 
 void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*bIsResimulating*/, bool bTestMotion)
 {
+    FrameHits = {};
     constexpr int32 MaxFrame = std::numeric_limits<int32>::max();
     if (CurrentSnapshot.SimFrame == MaxFrame)
     {
@@ -161,6 +164,11 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
             }
         }
         FCombatAxisSolver::UpdateAxes(CurrentSnapshot, Axes);
+        if (Inputs.bScreenRelative)
+        {
+            FCombatCollisionSolver::ApplyAttackTracking(CurrentSnapshot, Movesets, Axes);
+            FrameHits = FCombatCollisionSolver::EvaluateCombatHits(CurrentSnapshot, Movesets);
+        }
     }
 }
 
@@ -172,4 +180,5 @@ void FFightingSimulation::SaveState(FMatchStateSnapshot& OutSnapshot) const
 void FFightingSimulation::LoadState(const FMatchStateSnapshot& InSnapshot)
 {
     CurrentSnapshot = InSnapshot;
+    FrameHits = {};
 }

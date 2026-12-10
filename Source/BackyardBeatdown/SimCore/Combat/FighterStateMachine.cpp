@@ -21,7 +21,7 @@ namespace
         Fighter.ActiveMoveID = -1;
         Fighter.QueuedStringMoveID = -1;
         Fighter.QueuedStringExecuteFrame = -1;
-        Fighter.HitTrackingMask = 0;
+        Fighter.LandedHitIDMask = 0;
     }
 
     void StopMovement(FFighterSimState& Fighter)

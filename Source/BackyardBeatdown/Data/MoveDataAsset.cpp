@@ -97,6 +97,19 @@ bool BakeMoveset(const UFighterMovesetDataAsset* Source, FBakedMoveset& OutMoves
         Move.bEndsInFullCrouch = Asset.bEndsInFullCrouch;
         Move.LaunchVelocity = FFixedVec3::FromFVector(Asset.LaunchVelocity);
         Move.CHLaunchVelocity = FFixedVec3::FromFVector(Asset.CHLaunchVelocity);
+        Move.Hitboxes.Reserve(Asset.Hitboxes.Num());
+        for (const FHitboxAuthoring& Hitbox : Asset.Hitboxes)
+        {
+            if (Hitbox.HitID >= 32 || Hitbox.ActiveStartFrame < Move.StartupFrames ||
+                !IsFrameRangeValid(Hitbox.ActiveStartFrame, Hitbox.ActiveEndFrame, Move.StartupFrames + Move.ActiveFrames) ||
+                Hitbox.Start.ContainsNaN() || Hitbox.End.ContainsNaN() ||
+                !FMath::IsFinite(Hitbox.Radius) || Hitbox.Radius < 0.001f)
+            {
+                return Reject(TEXT("Invalid hit ID, active frame range, or capsule dimensions."), ID);
+            }
+            Move.Hitboxes.Add({Hitbox.ActiveStartFrame, Hitbox.ActiveEndFrame, Hitbox.HitID,
+                {FFixedVec3::FromFVector(Hitbox.Start), FFixedVec3::FromFVector(Hitbox.End), FFixed32::FromFloat(Hitbox.Radius)}});
+        }
         for (const FStringBranchAuthoring& Branch : Asset.StringBranches)
         {
             const int32* Target = IDs.Find(Branch.TargetMove.Get());

@@ -41,7 +41,7 @@ struct FFighterSimState
     int32 StunRemainingFrames = 0;
     int32 WhileStandingTimer = 0;
     int32 ForwardRunFrames = 0;
-    uint32 HitTrackingMask = 0;
+    uint32 LandedHitIDMask = 0;
     bool bIsBackturned = false;
     uint8 FighterStateReserved[3] = {};
 };
@@ -78,6 +78,7 @@ public:
     const FMovementConfig& GetMovementConfig() const { return MovementConfig; }
     const FBakedStage& GetStage() const { return Stage; }
     const FBakedMoveset& GetMoveset(int32 FighterIndex) const { return Movesets[FighterIndex]; }
+    const FFrameHits& GetFrameHits() const { return FrameHits; }
     bool TryTriggerWallBreak(int32 SegmentIndex) { return FStageCollisionSolver::TryTriggerWallBreak(CurrentSnapshot, Stage, SegmentIndex); }
 
 private:
@@ -85,4 +86,5 @@ private:
     FMovementConfig MovementConfig{};
     FBakedStage Stage{};
     FBakedMoveset Movesets[2];
+    FFrameHits FrameHits{};
 };

@@ -8,6 +8,30 @@
 class UMoveDataAsset;
 
 USTRUCT(BlueprintType)
+struct FHitboxAuthoring
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, Category="Collision")
+    int32 ActiveStartFrame = 0;
+
+    UPROPERTY(EditAnywhere, Category="Collision")
+    int32 ActiveEndFrame = 0;
+
+    UPROPERTY(EditAnywhere, Category="Collision")
+    uint8 HitID = 0;
+
+    UPROPERTY(EditAnywhere, Category="Collision")
+    FVector Start = FVector::ZeroVector;
+
+    UPROPERTY(EditAnywhere, Category="Collision")
+    FVector End = FVector::ZeroVector;
+
+    UPROPERTY(EditAnywhere, Category="Collision")
+    float Radius = 14.0f;
+};
+
+USTRUCT(BlueprintType)
 struct FStringBranchAuthoring
 {
     GENERATED_BODY()
@@ -138,6 +162,9 @@ public:
 
     UPROPERTY(EditAnywhere, Category="String")
     TArray<FStringBranchAuthoring> StringBranches;
+
+    UPROPERTY(EditAnywhere, Category="Collision")
+    TArray<FHitboxAuthoring> Hitboxes;
 };
 
 UCLASS(BlueprintType)

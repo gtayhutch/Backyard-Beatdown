@@ -32,7 +32,7 @@ inline UFighterMovesetDataAsset* MakeTestFighterMoveset(UObject* Outer)
     Ender->HitLevel = EHitLevel::Low;
     Ender->CrushProperty = ECrushProperty::HighCrush;
     Ender->CrushStartFrame = 4;
-    Ender->CrushEndFrame = 13;
+    Ender->CrushEndFrame = 16;
     DF1->HitLevel = EHitLevel::Mid;
     DF1->BlockAdvantage = -1;
     DF1->HitAdvantage = 6;
@@ -53,5 +53,20 @@ inline UFighterMovesetDataAsset* MakeTestFighterMoveset(UObject* Outer)
     };
     Connect(Jab, Second, 0, 2);
     Connect(Second, Ender, 2, 8);
+    const auto AddHitbox = [](UMoveDataAsset* Move, FVector Start, FVector End, float Radius)
+    {
+        FHitboxAuthoring& Hitbox = Move->Hitboxes.AddDefaulted_GetRef();
+        Hitbox.ActiveStartFrame = Move->StartupFrames;
+        Hitbox.ActiveEndFrame = Move->StartupFrames + Move->ActiveFrames - 1;
+        Hitbox.Start = Start;
+        Hitbox.End = End;
+        Hitbox.Radius = Radius;
+    };
+    AddHitbox(Jab, {20, 10, 145}, {115, 10, 145}, 14);
+    AddHitbox(Second, {20, -10, 145}, {115, -10, 145}, 14);
+    AddHitbox(Ender, {15, 0, 15}, {115, 0, 15}, 15);
+    AddHitbox(DF1, {20, 0, 110}, {110, 0, 110}, 16);
+    AddHitbox(WS4, {15, 0, 105}, {112, 0, 105}, 16);
+    AddHitbox(Homing, {10, -40, 140}, {120, 40, 140}, 18);
     return Data;
 }

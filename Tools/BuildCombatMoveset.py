@@ -30,14 +30,37 @@ def build():
         ("M_JabString_12", 0, 2, 0, 10, {"block_advantage": -3, "hit_advantage": 8}),
         ("M_JabString_12_d4", 2, 8, 0, 14, {
             "hit_level": unreal.HitLevel.LOW, "crush_property": unreal.CrushProperty.HIGH_CRUSH,
-            "crush_start_frame": 4, "crush_end_frame": 13,
+            "crush_start_frame": 4, "crush_end_frame": 16,
         }),
         ("M_DF1", 3, 1, 1, 13, {"hit_level": unreal.HitLevel.MID, "block_advantage": -1, "hit_advantage": 6}),
         ("M_WS4", 0, 8, 4, 11, {"hit_level": unreal.HitLevel.MID, "block_advantage": -6, "hit_advantage": 5}),
         ("M_Homing_b4", 4, 8, 1, 16, {"tracking_type": unreal.TrackingType.HOMING, "launches_on_ch": True}),
     ]
     moves = [asset(spec[0], unreal.MoveDataAsset) for spec in specs]
+    capsules = [
+        ((20, 10, 145), (115, 10, 145), 14),
+        ((20, -10, 145), (115, -10, 145), 14),
+        ((15, 0, 15), (115, 0, 15), 15),
+        ((20, 0, 110), (110, 0, 110), 16),
+        ((15, 0, 105), (112, 0, 105), 16),
+        ((10, -40, 140), (120, 40, 140), 18),
+    ]
     for index, ((name, direction, buttons, contexts, startup, properties), (move, created)) in enumerate(zip(specs, moves)):
+        if not move.get_editor_property("hitboxes"):
+            start, end, radius = capsules[index]
+            hitbox = unreal.HitboxAuthoring()
+            first = startup if created else move.get_editor_property("startup_frames")
+            count = move.get_editor_property("active_frames")
+            hitbox.set_editor_property("active_start_frame", first)
+            hitbox.set_editor_property("active_end_frame", first + count - 1)
+            hitbox.set_editor_property("start", unreal.Vector(*start))
+            hitbox.set_editor_property("end", unreal.Vector(*end))
+            hitbox.set_editor_property("radius", radius)
+            move.set_editor_property("hitboxes", [hitbox])
+            if index == 2 and not created:
+                move.set_editor_property("crush_end_frame", 16)
+            if not created and not assets.save_loaded_asset(move):
+                raise RuntimeError(f"Unable to save collision data for {name}.")
         if not created:
             continue
         values = {
