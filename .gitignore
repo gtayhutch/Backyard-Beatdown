@@ -1,0 +1,16 @@
+/.vs/
+/Binaries/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+/Builds/
+/Build/
+/Content/
+/ArtSource/
+/docs/
+*.[mM][dD]
+*.[mM][dD][xX]
+*.[mM][aA][rR][kK][dD][oO][wW][nN]
+__pycache__/
+*.pyc
+*.sln
