@@ -90,17 +90,7 @@ namespace
             return false;
         }
 
-        if (Fighter.QueuedStringMoveID < 0)
-        {
-            const FMoveRouteContext Context{EntryContext(Fighter), Fighter.ActiveStanceID, Fighter.ActiveMoveID, Fighter.StateFrame};
-            const FMoveRouteResult Route = FMoveRouter::ResolveMove(Moveset, Context, Fighter.InputBuffer);
-            if (Route.MoveID >= 0)
-            {
-                Fighter.QueuedStringMoveID = Route.MoveID;
-                Fighter.QueuedStringExecuteFrame = Route.BranchExecuteFrame;
-                Fighter.InputBuffer.ConsumeBufferedAction();
-            }
-        }
+        FFighterStateMachine::BufferStringFollowup(Fighter, Moveset);
         if (Fighter.QueuedStringMoveID >= 0 && Fighter.StateFrame >= Fighter.QueuedStringExecuteFrame)
         {
             if (const FBakedMove* Followup = Moveset.GetMove(Fighter.QueuedStringMoveID))
@@ -253,6 +243,22 @@ void FFighterStateMachine::FinishMovement(FFighterSimState& Fighter)
     default: break;
     }
     SetState(Fighter, Next);
+}
+
+void FFighterStateMachine::BufferStringFollowup(FFighterSimState& Fighter, const FBakedMoveset& Moveset)
+{
+    if (!IsAttacking(Fighter.CurrentState) || Fighter.ActiveMoveID < 0 || Fighter.QueuedStringMoveID >= 0)
+    {
+        return;
+    }
+    const FMoveRouteContext Context{EntryContext(Fighter), Fighter.ActiveStanceID, Fighter.ActiveMoveID, Fighter.StateFrame};
+    const FMoveRouteResult Route = FMoveRouter::ResolveMove(Moveset, Context, Fighter.InputBuffer);
+    if (Route.MoveID >= 0)
+    {
+        Fighter.QueuedStringMoveID = Route.MoveID;
+        Fighter.QueuedStringExecuteFrame = Route.BranchExecuteFrame;
+        Fighter.InputBuffer.ConsumeBufferedAction();
+    }
 }
 
 void FFighterStateMachine::StartBakedMove(FFighterSimState& Fighter, const FBakedMove& Move)

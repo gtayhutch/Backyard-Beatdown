@@ -13,6 +13,7 @@ inline UFighterMovesetDataAsset* MakeTestFighterMoveset(UObject* Outer, bool bIn
         Move->RequiredButtonMask = Buttons;
         Move->AllowedEntryContexts = EntryContextBit(Context);
         Move->StartupFrames = Startup;
+        Move->HitstopFrames = 0;
         Data->Moves.Add(Move);
         return Move;
     };

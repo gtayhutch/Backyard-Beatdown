@@ -58,6 +58,7 @@ struct FFighterSimState
     uint8 GroundReserved[3] = {};
     int32 GroundImpactTimer = 0;
     int32 ConsecutiveOTGHits = 0;
+    int32 HitstopFrames = 0;
     FFixedVec2 WakeupVelocity{};
 };
 
@@ -72,6 +73,7 @@ struct FMatchStateSnapshot
     uint8 ActiveStageZone = 0;
     FFixedVec2 CameraRightAxis{FFixed32::FromInt(1), {}};
     FThrowLockState ThrowLock{};
+    int32 GlobalHitstopFrames = 0;
 };
 
 static_assert(std::is_trivially_copyable_v<FMatchStateSnapshot>);

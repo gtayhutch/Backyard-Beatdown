@@ -117,3 +117,10 @@ void AFightingCameraActor::AddCameraOffset(const FVector& LocalOffset, const FRo
     PendingRotationOffset += RotationOffset;
     PendingFOVOffset += FOVOffset;
 }
+
+void AFightingCameraActor::ClearCameraOffsets()
+{
+    PendingLocationOffset = FVector::ZeroVector;
+    PendingRotationOffset = FRotator::ZeroRotator;
+    PendingFOVOffset = 0.0f;
+}

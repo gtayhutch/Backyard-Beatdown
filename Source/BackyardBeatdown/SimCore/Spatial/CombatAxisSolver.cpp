@@ -32,7 +32,7 @@ void FCombatAxisSolver::UpdateCameraReference(FMatchStateSnapshot& State)
     State.CameraRightAxis = Centerline.Dot(State.CameraRightAxis) < FFixed32{} ? -Centerline : Centerline;
 }
 
-void FCombatAxisSolver::UpdateAxes(FMatchStateSnapshot& State, FCombatAxisFrame (&OutAxes)[2])
+void FCombatAxisSolver::UpdateAxes(FMatchStateSnapshot& State, FCombatAxisFrame (&OutAxes)[2], uint8 FrozenMask)
 {
     for (int32 Index = 0; Index < 2; ++Index)
     {
@@ -40,7 +40,8 @@ void FCombatAxisSolver::UpdateAxes(FMatchStateSnapshot& State, FCombatAxisFrame 
         OutAxes[Index] = BuildAxis(Fighter.Position.GetXY(), State.Fighters[1 - Index].Position.GetXY(),
             Fighter.SavedForwardAxis);
         Fighter.SavedForwardAxis = OutAxes[Index].ForwardAxis;
-        if (!Fighter.bLockFacingYaw && Fighter.SpatialMove != ESpatialMove::Sidestep && CanAutoFace(Fighter.CurrentState))
+        if ((FrozenMask & (1u << Index)) == 0 && !Fighter.bLockFacingYaw &&
+            Fighter.SpatialMove != ESpatialMove::Sidestep && CanAutoFace(Fighter.CurrentState))
         {
             Fighter.FacingYaw = OutAxes[Index].AngleToOpponentDeg;
         }

@@ -47,8 +47,8 @@ struct FMovementConfig
 struct FMovementSolver
 {
     static void StepMovement(FMatchStateSnapshot& State, const FFrameInputPair& Inputs,
-        const FCombatAxisFrame (&Axes)[2], const FMovementConfig& Config);
-    static void ApplyAttackRootMotion(FMatchStateSnapshot& State, const FBakedMoveset (&Movesets)[2]);
+        const FCombatAxisFrame (&Axes)[2], const FMovementConfig& Config, uint8 FrozenMask = 0);
+    static void ApplyAttackRootMotion(FMatchStateSnapshot& State, const FBakedMoveset (&Movesets)[2], uint8 FrozenMask = 0);
     static FFixed32 GetPushOverlap(const FMatchStateSnapshot& State, const FMovementConfig& Config);
-    static void ResolvePushCylinders(FMatchStateSnapshot& State, const FMovementConfig& Config);
+    static void ResolvePushCylinders(FMatchStateSnapshot& State, const FMovementConfig& Config, uint8 FrozenMask = 0);
 };

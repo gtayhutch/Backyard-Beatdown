@@ -22,6 +22,7 @@ AFightingCharacterPawn::AFightingCharacterPawn()
 void AFightingCharacterPawn::BeginPlay()
 {
     Super::BeginPlay();
+    MeshRestLocation = MeshComp->GetRelativeLocation();
     if (!MatchManager.IsValid())
     {
         TActorIterator<AFightingMatchManager> Iterator(GetWorld());
@@ -80,4 +81,9 @@ void AFightingCharacterPawn::SyncFromSimulation(const FFighterSimState& PrevStat
 UFightingAnimInstance* AFightingCharacterPawn::GetFightingAnimInstance() const
 {
     return Cast<UFightingAnimInstance>(MeshComp->GetAnimInstance());
+}
+
+void AFightingCharacterPawn::SetVisualHitOffset(const FVector& Offset)
+{
+    MeshComp->SetRelativeLocation(MeshRestLocation + Offset);
 }

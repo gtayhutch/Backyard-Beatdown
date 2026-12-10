@@ -1,6 +1,7 @@
 #include "FightingMatchManager.h"
 
 #include "FighterInputBridge.h"
+#include "FighterFeedbackComponent.h"
 #include "../Data/MoveDataAsset.h"
 #include "../SimCore/Combat/CombatCollisionSolver.h"
 #include "../Data/StageDataAsset.h"
@@ -88,6 +89,7 @@ AFightingMatchManager::AFightingMatchManager()
 {
     PrimaryActorTick.bCanEverTick = true;
     InputBridge = CreateDefaultSubobject<UFighterInputBridge>(TEXT("FighterInputBridge"));
+    Feedback = CreateDefaultSubobject<UFighterFeedbackComponent>(TEXT("FighterFeedback"));
     Simulation.SaveState(PreviousSnapshot);
 }
 
@@ -126,13 +128,15 @@ void AFightingMatchManager::Tick(float DeltaTime)
         ReadDebugKeyboard();
     }
     constexpr double MaxFrameTime = 6 * kFixedDeltaSeconds;
-    Accumulator += bSimulationPaused ? 0.0 : FMath::Clamp(static_cast<double>(DeltaTime), 0.0, MaxFrameTime);
+    const float PresentationRate = Feedback->ConsumeSimulationRate(DeltaTime);
+    Accumulator += bSimulationPaused ? 0.0 : FMath::Clamp(static_cast<double>(DeltaTime), 0.0, MaxFrameTime) * PresentationRate;
     while (Accumulator >= kFixedDeltaSeconds)
     {
         StepSimulation(CurrentInputs, false);
         Accumulator -= kFixedDeltaSeconds;
     }
     RenderAlpha = bSimulationPaused ? 1.0f : static_cast<float>(Accumulator / kFixedDeltaSeconds);
+    FlushCombatFeedback();
     if (bDrawSpatialDebug)
     {
         DrawSpatialDebug();
@@ -409,6 +413,10 @@ void AFightingMatchManager::StepSimulation(const FFrameInputPair& Inputs, bool b
 {
     Simulation.SaveState(PreviousSnapshot);
     Simulation.StepSimulation(Inputs, bIsResimulating, bTestMotion);
+    if (!bTestMotion)
+    {
+        PresentationBus.RecordFrame(*this, PreviousSnapshot, bIsResimulating);
+    }
     if (bDrawSpatialDebug && !bIsResimulating && GEngine)
     {
         const FResolvedFrameHits& Hits = GetResolvedHits();
@@ -437,9 +445,17 @@ void AFightingMatchManager::LoadState(const FMatchStateSnapshot& InSnapshot)
 {
     Simulation.LoadState(InSnapshot);
     ++VisualResetSerial;
+    PresentationBus.Reset();
+    Feedback->ResetPresentation();
     PreviousSnapshot = InSnapshot;
     Accumulator = 0;
     RenderAlpha = 0;
+}
+
+void AFightingMatchManager::FlushCombatFeedback()
+{
+    PresentationBus.Flush(*Feedback);
+    Feedback->TickPresentation(GetCurrentSnapshot());
 }
 
 const UFighterMovesetDataAsset* AFightingMatchManager::GetMovesetAsset(int32 FighterIndex) const

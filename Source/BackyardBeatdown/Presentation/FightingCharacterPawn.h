@@ -20,6 +20,7 @@ public:
     void SyncFromSimulation(const FFighterSimState& PrevState, const FFighterSimState& CurrState, float RenderAlpha);
     void RefreshFromMatch();
     UFightingAnimInstance* GetFightingAnimInstance() const;
+    void SetVisualHitOffset(const FVector& Offset);
 
     UPROPERTY(EditAnywhere, Category="Fighting", meta=(ClampMin="0", ClampMax="1"))
     int32 FighterIndex = 0;
@@ -39,4 +40,5 @@ protected:
 private:
     uint32 LastVisualResetSerial = 0;
     bool bHasVisualSample = false;
+    FVector MeshRestLocation = FVector::ZeroVector;
 };

@@ -46,7 +46,7 @@ struct FStageCollisionSolver
     static void ResolveStageBounds(FMatchStateSnapshot& State, const FBakedStage& Stage, FFixed32 PushRadius);
     static FFixedVec2 ClampPositionXY(const FBakedStage& Stage, const FFixedVec2& Position, FFixed32 Radius, uint16 BrokenWallMask);
     static void ResolveWallPushTransfer(FMatchStateSnapshot& State, const FBakedStage& Stage,
-        const FMovementConfig& Config, const FFixedVec2 (&BeforeReclamp)[2], const FFixedVec3 (&BeforeMovement)[2]);
+        const FMovementConfig& Config, const FFixedVec2 (&BeforeReclamp)[2], const FFixedVec3 (&BeforeMovement)[2], uint8 FrozenMask = 0);
     static FWallProximityResult QueryWallProximity(const FBakedStage& Stage, const FFixedVec2& Pos,
         const FFixedVec2& KnockbackDir, FFixed32 PushRadius, uint16 BrokenWallMask = 0);
     static bool TryTriggerWallBreak(FMatchStateSnapshot& State, const FBakedStage& Stage, int32 SegmentIndex);

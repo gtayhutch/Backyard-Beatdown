@@ -29,6 +29,17 @@ def build():
     if not levels.load_level(LEVEL):
         raise RuntimeError("Create L_CombatTest before adding its presentation.")
     match = next(actor for actor in actors.get_all_level_actors() if isinstance(actor, unreal.FightingMatchManager))
+    feedback = match.get_editor_property("feedback")
+    feedback.set_editor_property("draw_debug_feedback", True)
+    impact = load("/Game/Audio/Combat/SW_Impact")
+    guard = load("/Game/Audio/Combat/SW_GuardImpact")
+    event_type = unreal.HitPresentationType
+    feedback.set_editor_property("sounds", {
+        event_type.NORMAL_HIT: impact, event_type.COUNTER_HIT: impact, event_type.BLOCKED: guard,
+        event_type.POWER_CRUSH_ABSORB: guard, event_type.TORNADO: impact, event_type.WALL_SPLAT: impact,
+        event_type.WALL_BREAK: impact, event_type.THROW_CONNECT: guard, event_type.THROW_BREAK: guard,
+        event_type.ROUND_KO: impact,
+    })
     moveset = match.get_editor_property("fighter_one_moveset")
     if not moveset:
         raise RuntimeError("Run BuildCombatMoveset.py before adding its presentation.")
@@ -133,6 +144,9 @@ def build():
             for move_id, move in enumerate(moveset.get_editor_property("moves")):
                 if move_id in animations and not move.get_editor_property("anim_sequence"):
                     move.set_editor_property("anim_sequence", animations[move_id])
+                    save(move)
+                if move_id in (0, 7) and move.get_editor_property("hitstop_frames") == 8:
+                    move.set_editor_property("hitstop_frames", 10 if move_id == 0 else 12)
                     save(move)
 
     heavy = moveset.get_editor_property("moves")[7]

@@ -146,13 +146,13 @@ namespace
 }
 
 void FMovementSolver::StepMovement(FMatchStateSnapshot& State, const FFrameInputPair& Inputs,
-    const FCombatAxisFrame (&Axes)[2], const FMovementConfig& Config)
+    const FCombatAxisFrame (&Axes)[2], const FMovementConfig& Config, uint8 FrozenMask)
 {
     const FFixedVec2 StartXY[2] = {State.Fighters[0].Position.GetXY(), State.Fighters[1].Position.GetXY()};
     for (int32 Index = 0; Index < 2; ++Index)
     {
         FFighterSimState& Fighter = State.Fighters[Index];
-        if (Fighter.CurrentState == EFighterState::WallSplat || Fighter.CurrentState == EFighterState::ThrowLocked)
+        if ((FrozenMask & (1u << Index)) != 0 || Fighter.CurrentState == EFighterState::WallSplat || Fighter.CurrentState == EFighterState::ThrowLocked)
         {
             continue;
         }
@@ -178,13 +178,14 @@ void FMovementSolver::StepMovement(FMatchStateSnapshot& State, const FFrameInput
     }
 }
 
-void FMovementSolver::ApplyAttackRootMotion(FMatchStateSnapshot& State, const FBakedMoveset (&Movesets)[2])
+void FMovementSolver::ApplyAttackRootMotion(FMatchStateSnapshot& State, const FBakedMoveset (&Movesets)[2], uint8 FrozenMask)
 {
     for (int32 Index = 0; Index < 2; ++Index)
     {
         FFighterSimState& Fighter = State.Fighters[Index];
         const FBakedMove* Move = Movesets[Index].GetMove(Fighter.ActiveMoveID);
-        if (!IsAttacking(Fighter.CurrentState) || !Move || !Move->BakedRootMotionDeltas.IsValidIndex(Fighter.StateFrame))
+        if ((FrozenMask & (1u << Index)) != 0 || !IsAttacking(Fighter.CurrentState) ||
+            !Move || !Move->BakedRootMotionDeltas.IsValidIndex(Fighter.StateFrame))
         {
             continue;
         }
@@ -206,7 +207,7 @@ FFixed32 FMovementSolver::GetPushOverlap(const FMatchStateSnapshot& State, const
     return FFixed32::Max({}, Config.PushRadius * FFixed32::FromInt(2) - (B.GetXY() - A.GetXY()).Length());
 }
 
-void FMovementSolver::ResolvePushCylinders(FMatchStateSnapshot& State, const FMovementConfig& Config)
+void FMovementSolver::ResolvePushCylinders(FMatchStateSnapshot& State, const FMovementConfig& Config, uint8 FrozenMask)
 {
     FFixedVec3& A = State.Fighters[0].Position;
     FFixedVec3& B = State.Fighters[1].Position;
@@ -221,7 +222,13 @@ void FMovementSolver::ResolvePushCylinders(FMatchStateSnapshot& State, const FMo
         const FFixedVec2 Forward = FCombatAxisSolver::BuildAxis(A.GetXY(), B.GetXY(), State.Fighters[0].SavedForwardAxis).ForwardAxis;
         // A few raw units absorb truncation in the final projection without opening a visible gap.
         const FFixedVec2 Offset = Forward * (Overlap * Half + FFixed32::FromRaw(3));
-        A.SetXY(A.GetXY() - Offset);
-        B.SetXY(B.GetXY() + Offset);
+        if ((FrozenMask & 1) == 0)
+        {
+            A.SetXY(A.GetXY() - Offset * FFixed32::FromInt((FrozenMask & 2) != 0 ? 2 : 1));
+        }
+        if ((FrozenMask & 2) == 0)
+        {
+            B.SetXY(B.GetXY() + Offset * FFixed32::FromInt((FrozenMask & 1) != 0 ? 2 : 1));
+        }
     }
 }

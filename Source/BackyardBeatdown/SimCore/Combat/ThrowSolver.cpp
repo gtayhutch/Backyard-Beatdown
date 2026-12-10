@@ -95,10 +95,10 @@ namespace
         return Throw.BreakButton;
     }
 
-    bool TryBreak(FThrowLockState& Lock, const FSimInputFrame& Input)
+    bool TryBreak(FThrowLockState& Lock, const FSimInputFrame& Input, int32 SimFrame, bool bFreezeProgress)
     {
         if (Lock.bBreakFailed || Lock.EffectiveBreak == EThrowBreakButton::Unbreakable ||
-            Lock.LockFrame > Lock.EffectiveBreakWindow)
+            Lock.LockFrame == 0 || Lock.LockFrame > Lock.EffectiveBreakWindow)
         {
             return false;
         }
@@ -109,7 +109,7 @@ namespace
                 return false;
             }
             Lock.bBreakAttempted = true;
-            Lock.FirstAttemptFrame = Lock.LockFrame;
+            Lock.FirstAttemptFrame = SimFrame;
         }
         if ((Lock.AttemptButtons & Input.ReleasedButtons) != 0)
         {
@@ -120,11 +120,12 @@ namespace
         const uint8 Attempt = Lock.AttemptButtons;
         if (Lock.EffectiveBreak == EThrowBreakButton::Both_12)
         {
-            if (Lock.LockFrame - Lock.FirstAttemptFrame <= 3 && Attempt == 3)
+            if (SimFrame - Lock.FirstAttemptFrame <= 3 && Attempt == 3)
             {
                 return true;
             }
-            const bool bExpired = Lock.LockFrame - Lock.FirstAttemptFrame >= 3 || Lock.LockFrame == Lock.EffectiveBreakWindow;
+            const bool bExpired = SimFrame - Lock.FirstAttemptFrame >= 3 ||
+                (!bFreezeProgress && Lock.LockFrame == Lock.EffectiveBreakWindow);
             Lock.bBreakFailed = bExpired || Attempt == 0 || (Attempt & ~3u) != 0;
             return false;
         }
@@ -178,7 +179,7 @@ bool FThrowSolver::TryStart(FMatchStateSnapshot& State, int32 FighterIndex, cons
 }
 
 void FThrowSolver::Tick(FMatchStateSnapshot& State, const FBakedMoveset (&Movesets)[2], const FBakedStage& Stage,
-    const FCombatAxisFrame (&Axes)[2], FFixed32 PushRadius)
+    const FCombatAxisFrame (&Axes)[2], FFixed32 PushRadius, bool bFreezeProgress)
 {
     FThrowLockState& Lock = State.ThrowLock;
     if (Lock.bActive)
@@ -186,8 +187,8 @@ void FThrowSolver::Tick(FMatchStateSnapshot& State, const FBakedMoveset (&Movese
         FFighterSimState& Attacker = State.Fighters[Lock.AttackerIndex];
         FFighterSimState& Defender = State.Fighters[1 - Lock.AttackerIndex];
         const FBakedThrow& Throw = *Movesets[Lock.AttackerIndex].GetThrow(Lock.ThrowID);
-        ++Lock.LockFrame;
-        if (TryBreak(Lock, Defender.InputBuffer.GetFrame()))
+        Lock.LockFrame += !bFreezeProgress;
+        if (TryBreak(Lock, Defender.InputBuffer.GetFrame(), State.SimFrame, bFreezeProgress))
         {
             const FFixedVec2 Separation = Axes[Lock.AttackerIndex].ForwardAxis * FFixed32::FromInt(6);
             ResetFighter(Attacker, EFighterState::ThrowBreak, 22);
@@ -196,7 +197,7 @@ void FThrowSolver::Tick(FMatchStateSnapshot& State, const FBakedMoveset (&Movese
             Defender.HitPushVelocity = Separation;
             Lock = {};
         }
-        else if (Lock.LockFrame >= Throw.TotalLockFrames)
+        else if (!bFreezeProgress && Lock.LockFrame >= Throw.TotalLockFrames)
         {
             const int32 DefenderIndex = 1 - Lock.AttackerIndex;
             Defender.Health = FMath::Max(0, Defender.Health - Throw.Damage);
@@ -219,6 +220,10 @@ void FThrowSolver::Tick(FMatchStateSnapshot& State, const FBakedMoveset (&Movese
         return;
     }
 
+    if (bFreezeProgress)
+    {
+        return;
+    }
     for (int32 Index = 0; Index < 2; ++Index)
     {
         FFighterSimState& Attacker = State.Fighters[Index];

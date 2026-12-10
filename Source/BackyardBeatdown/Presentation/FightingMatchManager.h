@@ -2,10 +2,12 @@
 
 #include "GameFramework/Actor.h"
 #include "../SimCore/Types/SimTypes.h"
+#include "CombatPresentationBus.h"
 #include "FightingMatchManager.generated.h"
 
 class UStageDataAsset;
 class UFighterInputBridge;
+class UFighterFeedbackComponent;
 class UFighterMovesetDataAsset;
 
 inline constexpr double kFixedDeltaSeconds = 1.0 / kSimTickRate;
@@ -28,6 +30,8 @@ public:
     void SetDebugMovementInput(const FFrameInputPair& Inputs) { CurrentInputs = Inputs; }
     const FBakedStage& GetBakedStage() const { return Simulation.GetStage(); }
     UFighterInputBridge* GetInputBridge() const { return InputBridge; }
+    UFighterFeedbackComponent* GetFeedback() const { return Feedback; }
+    void FlushCombatFeedback();
     const UFighterMovesetDataAsset* GetMovesetAsset(int32 FighterIndex) const;
     uint32 GetVisualResetSerial() const { return VisualResetSerial; }
     bool IsSimulationPaused() const { return bSimulationPaused; }
@@ -73,6 +77,11 @@ private:
 
     UPROPERTY(VisibleAnywhere, Category="Simulation|Input")
     TObjectPtr<UFighterInputBridge> InputBridge;
+
+    UPROPERTY(VisibleAnywhere, Category="Simulation|Feedback")
+    TObjectPtr<UFighterFeedbackComponent> Feedback;
+
+    FCombatPresentationBus PresentationBus;
 
     FMatchStateSnapshot DebugSavedState{};
     uint8 PreviousStageDebugKeys = 0;

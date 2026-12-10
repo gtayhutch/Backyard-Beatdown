@@ -72,13 +72,14 @@ FHurtboxProfile FCombatCollisionSolver::GetHurtboxes(const FFighterSimState& Fig
 }
 
 void FCombatCollisionSolver::ApplyAttackTracking(FMatchStateSnapshot& State, const FBakedMoveset (&Movesets)[2],
-    const FCombatAxisFrame (&Axes)[2])
+    const FCombatAxisFrame (&Axes)[2], uint8 FrozenMask)
 {
     for (int32 Index = 0; Index < 2; ++Index)
     {
         FFighterSimState& Attacker = State.Fighters[Index];
         const FBakedMove* Move = Movesets[Index].GetMove(Attacker.ActiveMoveID);
-        if (!Move || (Attacker.CurrentState != EFighterState::AttackStartup && Attacker.CurrentState != EFighterState::AttackActive))
+        if ((FrozenMask & (1u << Index)) != 0 || !Move ||
+            (Attacker.CurrentState != EFighterState::AttackStartup && Attacker.CurrentState != EFighterState::AttackActive))
         {
             continue;
         }
@@ -96,7 +97,7 @@ void FCombatCollisionSolver::ApplyAttackTracking(FMatchStateSnapshot& State, con
     }
 }
 
-FFrameHits FCombatCollisionSolver::EvaluateCombatHits(FMatchStateSnapshot& State, const FBakedMoveset (&Movesets)[2])
+FFrameHits FCombatCollisionSolver::EvaluateCombatHits(FMatchStateSnapshot& State, const FBakedMoveset (&Movesets)[2], uint8 FrozenMask)
 {
     FFrameHits PerFighter[2];
     for (int32 Index = 0; Index < 2; ++Index)
@@ -105,7 +106,8 @@ FFrameHits FCombatCollisionSolver::EvaluateCombatHits(FMatchStateSnapshot& State
         const FFighterSimState& Defender = State.Fighters[1 - Index];
         const FBakedMove* Attack = Movesets[Index].GetMove(Attacker.ActiveMoveID);
         const FBakedMove* Defense = Movesets[1 - Index].GetMove(Defender.ActiveMoveID);
-        if (!Attack || Attacker.CurrentState != EFighterState::AttackActive || !IsVulnerable(Defender, Defense, *Attack))
+        if ((FrozenMask & (1u << Index)) != 0 || !Attack || Attacker.CurrentState != EFighterState::AttackActive ||
+            !IsVulnerable(Defender, Defense, *Attack))
         {
             continue;
         }

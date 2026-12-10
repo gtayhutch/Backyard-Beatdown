@@ -14,6 +14,7 @@ public:
     AFightingCameraActor();
     void Tick(float DeltaSeconds) override;
     void AddCameraOffset(const FVector& LocalOffset, const FRotator& RotationOffset, float FOVOffset);
+    void ClearCameraOffsets();
 
     FVector GetOrbitNormal() const { return OrbitNormal; }
     FVector GetFocusPoint() const { return FocusPoint; }

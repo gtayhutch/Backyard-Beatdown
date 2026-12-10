@@ -185,7 +185,7 @@ void FStageCollisionSolver::ResolveStageBounds(FMatchStateSnapshot& State, const
 }
 
 void FStageCollisionSolver::ResolveWallPushTransfer(FMatchStateSnapshot& State, const FBakedStage& Stage,
-    const FMovementConfig& Config, const FFixedVec2 (&BeforeReclamp)[2], const FFixedVec3 (&BeforeMovement)[2])
+    const FMovementConfig& Config, const FFixedVec2 (&BeforeReclamp)[2], const FFixedVec3 (&BeforeMovement)[2], uint8 FrozenMask)
 {
     const FFixed32 InitialOverlap = FMovementSolver::GetPushOverlap(State, Config);
     if (InitialOverlap == FFixed32{})
@@ -208,6 +208,10 @@ void FStageCollisionSolver::ResolveWallPushTransfer(FMatchStateSnapshot& State, 
         }
         const FFixedVec2 Forward = FCombatAxisSolver::BuildAxis(A.Position.GetXY(), B.Position.GetXY(), Axis).ForwardAxis;
         const int32 Index = (FreeFighter + Pass) % 2;
+        if (FrozenMask & (1u << Index))
+        {
+            continue;
+        }
         FFighterSimState& Fighter = State.Fighters[Index];
         const FFixedVec2 Away = Index == 0 ? -Forward : Forward;
         const FFixedVec2 Target = Fighter.Position.GetXY() + Away * (Overlap + ProjectionSlack);
