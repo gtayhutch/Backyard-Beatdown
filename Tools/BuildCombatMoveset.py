@@ -41,6 +41,16 @@ def build():
         ("M_PowerCrush_f12", 6, 3, 1, 18, {"hit_level": unreal.HitLevel.MID, "is_power_crush": True,
                                               "armor_start_frame": 7, "armor_end_frame": 17,
                                               "is_tornado": True, "is_wall_splat": True}),
+        ("M_OTG_d3", 2, 4, 1, 16, {"hit_level": unreal.HitLevel.LOW, "hits_grounded": True, "damage": 20}),
+        ("M_Wakeup_Low", 0, 4, 0, 16, {"hit_level": unreal.HitLevel.LOW, "wakeup_option": unreal.WakeupOption.WAKEUP_LOW_KICK,
+                                           "crush_property": unreal.CrushProperty.HIGH_CRUSH, "crush_end_frame": 16,
+                                           "knocks_down_on_ch": True}),
+        ("M_Wakeup_Mid", 0, 8, 0, 16, {"hit_level": unreal.HitLevel.MID, "wakeup_option": unreal.WakeupOption.WAKEUP_MID_KICK,
+                                           "block_advantage": -9}),
+        ("M_Wakeup_Ankle", 2, 4, 0, 14, {"hit_level": unreal.HitLevel.LOW, "wakeup_option": unreal.WakeupOption.ANKLE_KICK,
+                                            "ends_in_full_crouch": True}),
+        ("M_Wakeup_Spring", 0, 12, 0, 20, {"hit_level": unreal.HitLevel.MID, "wakeup_option": unreal.WakeupOption.SPRING_KICK,
+                                               "block_advantage": -18, "recovery_frames": 26}),
     ]
     moves = [asset(spec[0], unreal.MoveDataAsset) for spec in specs]
     capsules = [
@@ -52,6 +62,11 @@ def build():
         ((10, -40, 140), (120, 40, 140), 18),
         ((18, 0, 108), (118, 0, 142), 19),
         ((20, 0, 117), (125, 0, 117), 22),
+        ((14, 0, 15), (100, 0, 15), 17),
+        ((16, 0, 17), (110, 0, 17), 16),
+        ((18, 0, 105), (112, 0, 105), 18),
+        ((15, 0, 12), (91, 0, 12), 14),
+        ((22, 0, 19), (110, 0, 19), 19),
     ]
     for index, ((name, direction, buttons, contexts, startup, properties), (move, created)) in enumerate(zip(specs, moves)):
         if not move.get_editor_property("hitboxes"):

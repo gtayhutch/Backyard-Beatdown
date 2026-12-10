@@ -88,6 +88,18 @@ bool BakeMoveset(const UFighterMovesetDataAsset* Source, FBakedMoveset& OutMoves
         Move.bIsPowerCrush = Asset.bIsPowerCrush;
         Move.bBreaksNeutralGuard = Asset.bBreaksNeutralGuard;
         Move.bBreaksWalls = Asset.bBreaksWalls;
+        Move.WakeupOption = Asset.WakeupOption;
+        Move.bKnocksDownOnCH = Asset.bKnocksDownOnCH;
+        Move.bGroundFlips = Asset.bGroundFlips;
+        if (Move.WakeupOption != EWakeupOption::None)
+        {
+            if (Move.WakeupOption < EWakeupOption::WakeupLowKick || Move.WakeupOption > EWakeupOption::SpringKick ||
+                Candidate.GetWakeupMove(Move.WakeupOption))
+            {
+                return Reject(TEXT("Invalid or duplicate wakeup attack."), ID);
+            }
+            Candidate.WakeupMoveIndices[static_cast<uint8>(Move.WakeupOption)] = ID + 1;
+        }
         Move.ArmorStartFrame = Asset.ArmorStartFrame;
         Move.ArmorEndFrame = Asset.ArmorEndFrame;
         Move.bIsTornado = Asset.bIsTornado;

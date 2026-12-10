@@ -68,7 +68,7 @@ FMoveRouteResult FMoveRouter::ResolveMove(const FBakedMoveset& Moveset, const FM
     for (int32 ID = 0; ID < Moveset.Num(); ++ID)
     {
         const FBakedMove& Move = *Moveset.GetMove(ID);
-        if ((Move.AllowedEntryContexts & EntryContextBit(Ctx.EntryContext)) == 0 ||
+        if (Move.WakeupOption != EWakeupOption::None || (Move.AllowedEntryContexts & EntryContextBit(Ctx.EntryContext)) == 0 ||
             (Move.RequiredStanceID != 0 && Move.RequiredStanceID != Ctx.ActiveStanceID) ||
             !MatchesCommand(Move.RequiredDirection, Move.RequiredButtonMask, Action) ||
             (Move.RequiredMotion == EMotionType::JustFrame &&

@@ -2,6 +2,7 @@
 
 #include "Engine/DataAsset.h"
 #include "../SimCore/Combat/MoveTypes.h"
+#include "../SimCore/Combat/GroundStateTypes.h"
 #include "../SimCore/Input/SimInputTypes.h"
 #include "MoveDataAsset.generated.h"
 
@@ -130,6 +131,15 @@ public:
 
     UPROPERTY(EditAnywhere, Category="Combat")
     bool bBreaksWalls = false;
+
+    UPROPERTY(EditAnywhere, Category="Ground")
+    EWakeupOption WakeupOption = EWakeupOption::None;
+
+    UPROPERTY(EditAnywhere, Category="Ground")
+    bool bKnocksDownOnCH = false;
+
+    UPROPERTY(EditAnywhere, Category="Ground")
+    bool bGroundFlips = false;
 
     UPROPERTY(EditAnywhere, Category="Armor")
     int32 ArmorStartFrame = 0;

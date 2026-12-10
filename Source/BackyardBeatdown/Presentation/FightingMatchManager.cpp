@@ -267,6 +267,14 @@ void AFightingMatchManager::DrawInputDebug()
             FString::Printf(TEXT("Throw %d | frame %d | break through %d%s"), Lock.ThrowID, Lock.LockFrame,
                 Lock.EffectiveBreakWindow, Lock.bBreakFailed ? TEXT(" | failed attempt") : TEXT("")));
     }
+    if (IsGrounded(Opponent.CurrentState) || Opponent.ActiveWakeupOption != EWakeupOption::None)
+    {
+        GEngine->AddOnScreenDebugMessage(Key + 7, 0.1f, FColor::Cyan,
+            FString::Printf(TEXT("P2 ground %s | wakeup %s | recovery %df | invulnerable %s"),
+                *StaticEnum<EGroundedOrientation>()->GetNameStringByValue(static_cast<int64>(Opponent.GroundOrientation)),
+                *StaticEnum<EWakeupOption>()->GetNameStringByValue(static_cast<int64>(Opponent.ActiveWakeupOption)),
+                Opponent.GroundImpactTimer, Opponent.bIsInvulnerableToStrikes ? TEXT("yes") : TEXT("no")));
+    }
     GEngine->AddOnScreenDebugMessage(Key + 1, 0.1f, FColor::Green, FString::Printf(TEXT("P1 %d %s  |  History %s"),
         static_cast<int32>(Frame.NumpadDir), *ButtonsText(Frame.HeldButtons), *History));
     if (Snapshot.SimFrame == LastInputDebugFrame)

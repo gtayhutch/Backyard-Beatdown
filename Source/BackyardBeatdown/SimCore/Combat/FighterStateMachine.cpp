@@ -23,6 +23,10 @@ namespace
         Fighter.QueuedStringMoveID = -1;
         Fighter.QueuedStringExecuteFrame = -1;
         Fighter.LandedHitIDMask = 0;
+        Fighter.ActiveWakeupOption = EWakeupOption::None;
+        Fighter.WakeupVelocity = {};
+        Fighter.bIsInvulnerableToStrikes = false;
+        Fighter.bIsInvulnerableToThrows = false;
     }
 
     void StopMovement(FFighterSimState& Fighter)
@@ -251,6 +255,12 @@ void FFighterStateMachine::FinishMovement(FFighterSimState& Fighter)
     SetState(Fighter, Next);
 }
 
+void FFighterStateMachine::StartBakedMove(FFighterSimState& Fighter, const FBakedMove& Move)
+{
+    Fighter.ConsecutiveOTGHits = 0;
+    StartAttack(Fighter, Move);
+}
+
 void FFighterStateMachine::EnterHitstun(FFighterSimState& Fighter, int32 Frames, bool bCounterHit)
 {
     EnterReaction(Fighter, bCounterHit ? EFighterState::CounterHitStun : EFighterState::Hitstun, Frames);
@@ -267,4 +277,5 @@ void FFighterStateMachine::EnterLaunch(FFighterSimState& Fighter, const FFixedVe
     Fighter.StunRemainingFrames = 0;
     Fighter.Velocity = Velocity;
     Fighter.SpatialMove = ESpatialMove::Jump;
+    Fighter.GroundOrientation = EGroundedOrientation::FaceUpFeetToward;
 }

@@ -2,7 +2,7 @@
 
 #include "../Data/MoveDataAsset.h"
 
-inline UFighterMovesetDataAsset* MakeTestFighterMoveset(UObject* Outer, bool bIncludeResolutionMoves = false)
+inline UFighterMovesetDataAsset* MakeTestFighterMoveset(UObject* Outer, bool bIncludeResolutionMoves = false, bool bIncludeGroundMoves = false)
 {
     auto* Data = NewObject<UFighterMovesetDataAsset>(Outer);
     const auto Add = [Data](const TCHAR* Tag, uint8 Dir, uint8 Buttons, EEntryContext Context, int32 Startup)
@@ -84,6 +84,37 @@ inline UFighterMovesetDataAsset* MakeTestFighterMoveset(UObject* Outer, bool bIn
         Armor->bIsTornado = true;
         Armor->bIsWallSplat = true;
         AddHitbox(Armor, {20, 0, 117}, {125, 0, 117}, 22);
+    }
+    if (bIncludeGroundMoves)
+    {
+        auto* Stomp = Add(TEXT("M_OTG_d3"), 2, 4, EEntryContext::Standing, 16);
+        Stomp->bHitsGrounded = true;
+        Stomp->HitLevel = EHitLevel::Low;
+        Stomp->Damage = 20;
+        AddHitbox(Stomp, {14, 0, 15}, {100, 0, 15}, 17);
+        auto* Low = Add(TEXT("M_Wakeup_Low"), 0, 4, EEntryContext::Standing, 16);
+        Low->WakeupOption = EWakeupOption::WakeupLowKick;
+        Low->HitLevel = EHitLevel::Low;
+        Low->CrushProperty = ECrushProperty::HighCrush;
+        Low->CrushEndFrame = 16;
+        Low->bKnocksDownOnCH = true;
+        AddHitbox(Low, {16, 0, 17}, {110, 0, 17}, 16);
+        auto* Mid = Add(TEXT("M_Wakeup_Mid"), 0, 8, EEntryContext::Standing, 16);
+        Mid->WakeupOption = EWakeupOption::WakeupMidKick;
+        Mid->HitLevel = EHitLevel::Mid;
+        Mid->BlockAdvantage = -9;
+        AddHitbox(Mid, {18, 0, 105}, {112, 0, 105}, 18);
+        auto* Ankle = Add(TEXT("M_Wakeup_Ankle"), 2, 4, EEntryContext::Standing, 14);
+        Ankle->WakeupOption = EWakeupOption::AnkleKick;
+        Ankle->HitLevel = EHitLevel::Low;
+        Ankle->bEndsInFullCrouch = true;
+        AddHitbox(Ankle, {15, 0, 12}, {91, 0, 12}, 14);
+        auto* Spring = Add(TEXT("M_Wakeup_Spring"), 0, 12, EEntryContext::Standing, 20);
+        Spring->WakeupOption = EWakeupOption::SpringKick;
+        Spring->HitLevel = EHitLevel::Mid;
+        Spring->BlockAdvantage = -18;
+        Spring->RecoveryFrames = 26;
+        AddHitbox(Spring, {22, 0, 19}, {110, 0, 19}, 19);
     }
     return Data;
 }

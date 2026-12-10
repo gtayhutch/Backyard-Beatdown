@@ -2,6 +2,7 @@
 #include "../Combat/FighterStateMachine.h"
 #include "../Combat/CombatCollisionSolver.h"
 #include "../Combat/ThrowSolver.h"
+#include "../Combat/GroundStateSolver.h"
 
 namespace
 {
@@ -147,7 +148,8 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
             {
                 const FFixedVec2& Forward = Axes[Index].ForwardAxis;
                 const FFixedVec2& CameraRight = CurrentSnapshot.CameraRightAxis;
-                if (FThrowSolver::TryStart(CurrentSnapshot, Index, Movesets[Index], Axes[Index]))
+                if (FGroundStateSolver::TickFighter(CurrentSnapshot.Fighters[Index], Movesets[Index], Axes[Index]) ||
+                    FThrowSolver::TryStart(CurrentSnapshot, Index, Movesets[Index], Axes[Index]))
                 {
                     MovementInputs.PlayerInput[Index] = 0;
                     continue;
@@ -178,10 +180,19 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
         }
         if (Inputs.bScreenRelative)
         {
-            for (FFighterSimState& Fighter : CurrentSnapshot.Fighters)
+            for (int32 Index = 0; Index < 2; ++Index)
             {
+                FFighterSimState& Fighter = CurrentSnapshot.Fighters[Index];
+                const EFighterState Before = Fighter.CurrentState;
                 FFighterStateMachine::FinishMovement(Fighter);
                 FComboEngine::FinishMovement(Fighter, Stage.FloorZ);
+                if (Before != EFighterState::Grounded && Fighter.CurrentState == EFighterState::Grounded)
+                {
+                    const int32 Other = 1 - Index;
+                    const FCombatAxisFrame LandingAxis = FCombatAxisSolver::BuildAxis(Fighter.Position.GetXY(),
+                        CurrentSnapshot.Fighters[Other].Position.GetXY(), Fighter.SavedForwardAxis);
+                    FGroundStateSolver::OnLanded(Fighter, LandingAxis, Stage.FloorZ);
+                }
             }
             for (int32 Index = 0; Index < 2; ++Index)
             {

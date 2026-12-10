@@ -50,8 +50,15 @@ struct FFighterSimState
     FFixedVec2 HitPushVelocity{};
     FComboState ComboState{};
     int32 ActiveThrowID = -1;
-    uint8 GroundOrientation = 0;
+    EGroundedOrientation GroundOrientation = EGroundedOrientation::FaceUpFeetToward;
+    EWakeupOption ActiveWakeupOption = EWakeupOption::None;
+    bool bIsInvulnerableToStrikes = false;
+    bool bIsInvulnerableToThrows = false;
+    bool bImpactTechWindow = false;
     uint8 GroundReserved[3] = {};
+    int32 GroundImpactTimer = 0;
+    int32 ConsecutiveOTGHits = 0;
+    FFixedVec2 WakeupVelocity{};
 };
 
 struct FMatchStateSnapshot

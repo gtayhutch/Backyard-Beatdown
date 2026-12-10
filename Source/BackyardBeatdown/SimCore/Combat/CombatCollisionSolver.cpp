@@ -1,4 +1,5 @@
 #include "CombatCollisionSolver.h"
+#include "GroundStateSolver.h"
 
 #include "../Types/SimTypes.h"
 
@@ -17,7 +18,8 @@ namespace
 
     bool IsVulnerable(const FFighterSimState& Defender, const FBakedMove* Defense, const FBakedMove& Attack)
     {
-        if ((IsGrounded(Defender.CurrentState) && !Attack.bHitsGrounded) || Defender.CurrentState == EFighterState::ThrowLocked)
+        if (Defender.bIsInvulnerableToStrikes || (IsGrounded(Defender.CurrentState) && !Attack.bHitsGrounded) ||
+            Defender.CurrentState == EFighterState::ThrowLocked)
         {
             return false;
         }
@@ -28,7 +30,9 @@ namespace
         }
         if (Attack.HitLevel == EHitLevel::Low)
         {
-            return !IsAirborne(Defender.CurrentState) && !InCrushWindow(Defender, Defense, ECrushProperty::LowCrush);
+            return !IsAirborne(Defender.CurrentState) &&
+                !(Defender.ActiveWakeupOption == EWakeupOption::SpringKick && Defender.SpatialMove == ESpatialMove::Jump) &&
+                !InCrushWindow(Defender, Defense, ECrushProperty::LowCrush);
         }
         return true;
     }
@@ -47,9 +51,11 @@ FSimCapsule FCombatCollisionSolver::ToWorld(const FSimCapsule& Capsule, const FF
 FHurtboxProfile FCombatCollisionSolver::GetHurtboxes(const FFighterSimState& Fighter)
 {
     FSimCapsule Local{Point(0, 0, 15), Point(0, 0, 170), FFixed32::FromInt(28)};
-    if (IsGrounded(Fighter.CurrentState))
+    if (FGroundStateSolver::UsesLyingHurtbox(Fighter))
     {
-        Local = {Point(-70, 0, 18), Point(70, 0, 18), FFixed32::FromInt(20)};
+        const bool bBackRoll = Fighter.ActiveWakeupOption == EWakeupOption::BackRoll;
+        Local = bBackRoll ? FSimCapsule{Point(-47, 0, 72), Point(47, 0, 72), FFixed32::FromInt(28)} :
+            FSimCapsule{Point(-70, 0, 18), Point(70, 0, 18), FFixed32::FromInt(20)};
     }
     else if (IsAirborne(Fighter.CurrentState))
     {

@@ -2,6 +2,7 @@
 
 #include "Containers/Array.h"
 #include "MoveTypes.h"
+#include "GroundStateTypes.h"
 #include "ThrowTypes.h"
 #include "../Input/SimInputTypes.h"
 #include "../Math/FixedMath.h"
@@ -47,6 +48,9 @@ struct FBakedMove
     bool bIsPowerCrush = false;
     bool bBreaksNeutralGuard = false;
     bool bBreaksWalls = false;
+    EWakeupOption WakeupOption = EWakeupOption::None;
+    bool bKnocksDownOnCH = false;
+    bool bGroundFlips = false;
     int32 ArmorStartFrame = 0;
     int32 ArmorEndFrame = 0;
     bool bIsTornado = false;
@@ -70,12 +74,14 @@ struct FBakedMoveset
     int32 Num() const { return Moves.Num(); }
     int32 NumThrows() const { return Throws.Num(); }
     const FBakedThrow* GetThrow(int32 ThrowID) const { return Throws.IsValidIndex(ThrowID) ? &Throws[ThrowID] : nullptr; }
+    const FBakedMove* GetWakeupMove(EWakeupOption Option) const;
 
 private:
     friend bool BakeMoveset(const UFighterMovesetDataAsset* Source, FBakedMoveset& OutMoveset);
     TArray<FBakedMove> Moves;
     TArray<FBakedStringBranch> Branches;
     TArray<FBakedThrow> Throws;
+    int32 WakeupMoveIndices[static_cast<uint8>(EWakeupOption::SpringKick) + 1]{};
 };
 
 bool BakeMoveset(const UFighterMovesetDataAsset* Source, FBakedMoveset& OutMoveset);

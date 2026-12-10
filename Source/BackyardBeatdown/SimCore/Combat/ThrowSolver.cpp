@@ -2,6 +2,7 @@
 
 #include "FighterStateMachine.h"
 #include "MoveRouter.h"
+#include "GroundStateSolver.h"
 #include "../Types/SimTypes.h"
 #include "Math/UnrealMathUtility.h"
 
@@ -19,7 +20,9 @@ namespace
 
     bool CanBeThrown(const FFighterSimState& Defender)
     {
-        return Defender.Health > 0 && !IsAirborne(Defender.CurrentState) && !IsGrounded(Defender.CurrentState) &&
+        return Defender.Health > 0 && !Defender.bIsInvulnerableToThrows &&
+            !(Defender.ActiveWakeupOption == EWakeupOption::SpringKick && Defender.SpatialMove == ESpatialMove::Jump) &&
+            !IsAirborne(Defender.CurrentState) && !IsGrounded(Defender.CurrentState) &&
             Defender.CurrentState != EFighterState::ThrowLocked && Defender.CurrentState != EFighterState::ThrowBreak;
     }
 
@@ -205,8 +208,7 @@ void FThrowSolver::Tick(FMatchStateSnapshot& State, const FBakedMoveset (&Movese
                 Swap(Attacker.FacingYaw, Defender.FacingYaw);
             }
             ResetFighter(Attacker, EFighterState::Idle);
-            ResetFighter(Defender, EFighterState::Grounded);
-            Defender.GroundOrientation = Throw.EndKnockdownOrientation;
+            FGroundStateSolver::EnterGrounded(Defender, static_cast<EGroundedOrientation>(Throw.EndKnockdownOrientation), Stage.FloorZ, false);
             const FFixedVec2 Knockback = Throw.bSideSwitchOnComplete ? -Axes[Lock.AttackerIndex].ForwardAxis : Axes[Lock.AttackerIndex].ForwardAxis;
             if (Throw.bTriggersWallSplat)
             {

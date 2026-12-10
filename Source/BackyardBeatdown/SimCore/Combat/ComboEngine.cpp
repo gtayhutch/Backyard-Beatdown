@@ -28,7 +28,7 @@ void FComboEngine::TickBeforeMovement(FFighterSimState& Fighter)
     {
         Fighter.Velocity.Z -= FFixed32::FromRaw(Fighter.ComboState.JuggleGravityAccumulator);
     }
-    Fighter.Position.SetXY(Fighter.Position.GetXY() + Fighter.HitPushVelocity);
+    Fighter.Position.SetXY(Fighter.Position.GetXY() + Fighter.HitPushVelocity + Fighter.WakeupVelocity);
     Fighter.HitPushVelocity = Fighter.HitPushVelocity * FFixed32::FromRaw(740);
 }
 

@@ -1,6 +1,7 @@
 #include "CombatResolutionSolver.h"
 
 #include "FighterStateMachine.h"
+#include "GroundStateSolver.h"
 #include "../Types/SimTypes.h"
 #include "Math/UnrealMathUtility.h"
 
@@ -20,7 +21,7 @@ namespace
 
     bool Blocks(const FFighterSimState& Fighter, const FBakedMove& Attack)
     {
-        if (Fighter.bIsBackturned || !CanGuard(Fighter.CurrentState))
+        if (Fighter.bIsBackturned || (!CanGuard(Fighter.CurrentState) && !FGroundStateSolver::CanGuardDuringWakeup(Fighter)))
         {
             return false;
         }
@@ -146,7 +147,9 @@ FResolvedFrameHits FCombatResolutionSolver::ResolveHits(FMatchStateSnapshot& Sta
         const bool bAbsorbed = bArmored && (Move->HitLevel == EHitLevel::High || Move->HitLevel == EHitLevel::Mid);
         const bool bCounter = !bAbsorbed && (DefenderAtContact.CurrentState == EFighterState::AttackStartup ||
             (bArmored && Move->HitLevel == EHitLevel::Low));
-        const bool bAir = IsAirborne(Defender.CurrentState);
+        const bool bAir = IsAirborne(Defender.CurrentState) ||
+            (Defender.ActiveWakeupOption == EWakeupOption::SpringKick && Defender.SpatialMove == ESpatialMove::Jump);
+        const bool bOTG = Defender.CurrentState == EFighterState::Grounded && Move->bHitsGrounded;
         const bool bOnWall = Defender.CurrentState == EFighterState::WallSplat && Defender.ComboState.bIsWallCombo;
         const bool bJuggle = bAir || bOnWall;
         FComboState& Combo = Defender.ComboState;
@@ -158,12 +161,28 @@ FResolvedFrameHits FCombatResolutionSolver::ResolveHits(FMatchStateSnapshot& Sta
         {
             Result.ScalePercent = FComboEngine::GetScalePercent(Combo.HitCount + 1);
         }
+        else if (bOTG)
+        {
+            Result.ScalePercent = 80;
+        }
         const int64 BaseDamage = int64{Move->Damage} * (bCounter ? 120 : 100) / 100;
         const int64 Scaled = BaseDamage * Result.ScalePercent / 100;
         Result.Damage = ApplyDamage(Defender, Move->Damage > 0 ?
             static_cast<int32>(FMath::Clamp<int64>(Scaled, 1, MAX_int32)) : 0, bAbsorbed, false);
         Rally[Hit.AttackerIndex] += 4;
         Result.Outcome = bAbsorbed ? EHitOutcome::PowerCrushAbsorbed : bCounter ? EHitOutcome::CounterHit : EHitOutcome::Hit;
+        if (bOTG)
+        {
+            FGroundStateSolver::ResolveOTGHit(Defender, *Move, Direction);
+            const FWallProximityResult Wall = FStageCollisionSolver::QueryWallProximity(Stage, Defender.Position.GetXY(),
+                Direction, PushRadius, State.BrokenWallMask);
+            if (Defender.ConsecutiveOTGHits >= 2 && Wall.bNearWall && Wall.ImpactType != EWallImpactType::None)
+            {
+                Attacker.HitPushVelocity = -Defender.HitPushVelocity;
+                Defender.HitPushVelocity = {};
+            }
+            continue;
+        }
         if (bAbsorbed && Defender.Health > 0)
         {
             continue;
@@ -180,6 +199,7 @@ FResolvedFrameHits FCombatResolutionSolver::ResolveHits(FMatchStateSnapshot& Sta
             {
                 Defender.StunRemainingFrames = 0;
                 FComboEngine::FinishMovement(Defender, Stage.FloorZ);
+                FGroundStateSolver::OnLanded(Defender, Axes[Hit.DefenderIndex], Stage.FloorZ);
             }
             continue;
         }
@@ -198,6 +218,10 @@ FResolvedFrameHits FCombatResolutionSolver::ResolveHits(FMatchStateSnapshot& Sta
         {
             const FFixedVec3 Local = bCounter && Move->bLaunchesOnCH ? Move->CHLaunchVelocity : Move->LaunchVelocity;
             FFighterStateMachine::EnterLaunch(Defender, LaunchInDirection(Local, Direction));
+        }
+        else if (bCounter && Move->bKnocksDownOnCH)
+        {
+            FGroundStateSolver::EnterGrounded(Defender, EGroundedOrientation::FaceUpFeetToward, Stage.FloorZ, false);
         }
         else
         {
