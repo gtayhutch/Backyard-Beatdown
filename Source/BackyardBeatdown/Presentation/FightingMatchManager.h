@@ -6,6 +6,7 @@
 
 class UStageDataAsset;
 class UFighterInputBridge;
+class UFighterMovesetDataAsset;
 
 inline constexpr double kFixedDeltaSeconds = 1.0 / kSimTickRate;
 
@@ -27,9 +28,16 @@ public:
     void SetDebugMovementInput(const FFrameInputPair& Inputs) { CurrentInputs = Inputs; }
     const FBakedStage& GetBakedStage() const { return Simulation.GetStage(); }
     UFighterInputBridge* GetInputBridge() const { return InputBridge; }
+    const FBakedMoveset& GetBakedMoveset(int32 FighterIndex) const { return Simulation.GetMoveset(FighterIndex); }
 
     UPROPERTY(EditAnywhere, Category="Simulation|Stage")
     TObjectPtr<UStageDataAsset> StageDataAsset;
+
+    UPROPERTY(EditAnywhere, Category="Simulation|Moveset")
+    TObjectPtr<UFighterMovesetDataAsset> FighterOneMoveset;
+
+    UPROPERTY(EditAnywhere, Category="Simulation|Moveset")
+    TObjectPtr<UFighterMovesetDataAsset> FighterTwoMoveset;
 
     UPROPERTY(EditAnywhere, Category="Simulation|Verification")
     bool bRunStartupSelfTest = false;

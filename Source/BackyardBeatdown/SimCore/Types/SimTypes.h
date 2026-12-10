@@ -2,6 +2,7 @@
 
 #include "../Spatial/StageCollisionSolver.h"
 #include "../Input/InputBuffer.h"
+#include "../Combat/BakedMoveset.h"
 
 #include <type_traits>
 
@@ -32,6 +33,8 @@ struct FFighterSimState
     bool bLockFacingYaw = false;
     uint8 MovementReserved[3] = {};
     FInputRingBuffer InputBuffer{};
+    int32 ActiveMoveID = -1;
+    int32 QueuedStringMoveID = -1;
 };
 
 struct FMatchStateSnapshot
@@ -58,16 +61,19 @@ public:
     FFightingSimulation();
 
     void InitializeStage(const FBakedStage& InStage);
+    void InitializeMoveset(int32 FighterIndex, FBakedMoveset InMoveset);
     void StepSimulation(const FFrameInputPair& Inputs, bool bIsResimulating, bool bTestMotion = false);
     void SaveState(FMatchStateSnapshot& OutSnapshot) const;
     void LoadState(const FMatchStateSnapshot& InSnapshot);
     const FMatchStateSnapshot& GetCurrentSnapshot() const { return CurrentSnapshot; }
     const FMovementConfig& GetMovementConfig() const { return MovementConfig; }
     const FBakedStage& GetStage() const { return Stage; }
+    const FBakedMoveset& GetMoveset(int32 FighterIndex) const { return Movesets[FighterIndex]; }
     bool TryTriggerWallBreak(int32 SegmentIndex) { return FStageCollisionSolver::TryTriggerWallBreak(CurrentSnapshot, Stage, SegmentIndex); }
 
 private:
     FMatchStateSnapshot CurrentSnapshot{};
     FMovementConfig MovementConfig{};
     FBakedStage Stage{};
+    FBakedMoveset Movesets[2];
 };

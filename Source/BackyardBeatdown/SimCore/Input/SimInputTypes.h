@@ -1,6 +1,8 @@
 #pragma once
 
 #include "CoreTypes.h"
+#include "UObject/ObjectMacros.h"
+#include "SimInputTypes.generated.h"
 
 enum class EInputBit : uint16
 {
@@ -15,6 +17,7 @@ enum class ENumpadDir : uint8
     Forward = 6, UpBack = 7, Up = 8, UpForward = 9
 };
 
+UENUM(BlueprintType)
 enum class EMotionType : uint8
 {
     None, DoubleTapForward, DoubleTapBack, QCF, QCB, CrouchDash, JustFrame

@@ -81,6 +81,14 @@ void FFightingSimulation::InitializeStage(const FBakedStage& InStage)
     FCombatAxisSolver::UpdateAxes(CurrentSnapshot, Axes);
 }
 
+void FFightingSimulation::InitializeMoveset(int32 FighterIndex, FBakedMoveset InMoveset)
+{
+    if (FighterIndex >= 0 && FighterIndex < 2)
+    {
+        Movesets[FighterIndex] = MoveTemp(InMoveset);
+    }
+}
+
 void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*bIsResimulating*/, bool bTestMotion)
 {
     constexpr int32 MaxFrame = std::numeric_limits<int32>::max();

@@ -1,0 +1,78 @@
+"""Author and assign the six deterministic combat test moves in Unreal."""
+
+import unreal
+
+
+FOLDER = "/Game/Maps/CombatTest/Moves"
+LEVEL = "/Game/Maps/L_CombatTest"
+
+
+def build():
+    assets = unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
+    levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+
+    def asset(name, asset_class):
+        path = f"{FOLDER}/{name}"
+        existing = assets.load_asset(path) if assets.does_asset_exist(path) else None
+        if existing:
+            return existing, False
+        factory = unreal.DataAssetFactory()
+        factory.set_editor_property("data_asset_class", asset_class)
+        created = tools.create_asset(name, FOLDER, asset_class, factory)
+        if not created:
+            raise RuntimeError(f"Unable to create {path}.")
+        return created, True
+
+    specs = [
+        ("M_Jab_1", 0, 1, 1, 10, {"recovery_frames": 15, "block_advantage": 1, "hit_advantage": 8}),
+        ("M_JabString_12", 0, 2, 0, 10, {"block_advantage": -3, "hit_advantage": 8}),
+        ("M_JabString_12_d4", 2, 8, 0, 14, {
+            "hit_level": unreal.HitLevel.LOW, "crush_property": unreal.CrushProperty.HIGH_CRUSH,
+            "crush_start_frame": 4, "crush_end_frame": 13,
+        }),
+        ("M_DF1", 3, 1, 1, 13, {"hit_level": unreal.HitLevel.MID, "block_advantage": -1, "hit_advantage": 6}),
+        ("M_WS4", 0, 8, 4, 11, {"hit_level": unreal.HitLevel.MID, "block_advantage": -6, "hit_advantage": 5}),
+        ("M_Homing_b4", 4, 8, 1, 16, {"tracking_type": unreal.TrackingType.HOMING, "launches_on_ch": True}),
+    ]
+    moves = [asset(spec[0], unreal.MoveDataAsset) for spec in specs]
+    for index, ((name, direction, buttons, contexts, startup, properties), (move, created)) in enumerate(zip(specs, moves)):
+        if not created:
+            continue
+        values = {
+            "move_tag": name, "required_direction": direction, "required_button_mask": buttons,
+            "allowed_entry_contexts": contexts, "startup_frames": startup, **properties,
+        }
+        for key, value in values.items():
+            move.set_editor_property(key, value)
+        if index < 2:
+            branch = unreal.StringBranchAuthoring()
+            branch.set_editor_property("target_move", moves[index + 1][0])
+            branch.set_editor_property("required_direction", 0 if index == 0 else 2)
+            branch.set_editor_property("required_button_mask", 2 if index == 0 else 8)
+            branch.set_editor_property("buffer_window_start_frame", 5)
+            branch.set_editor_property("buffer_window_end_frame", 18)
+            branch.set_editor_property("branch_execute_frame", 13)
+            move.set_editor_property("string_branches", [branch])
+        if not assets.save_loaded_asset(move):
+            raise RuntimeError(f"Unable to save {name}.")
+
+    moveset, created = asset("DA_Moveset_TestFighter", unreal.FighterMovesetDataAsset)
+    if created:
+        moveset.set_editor_property("moves", [move for move, _ in moves])
+        if not assets.save_loaded_asset(moveset):
+            raise RuntimeError("Unable to save the test moveset.")
+    if not levels.load_level(LEVEL):
+        raise RuntimeError(f"Could not load {LEVEL}. Run BuildCombatTest.py first.")
+    match = next(actor for actor in actors.get_all_level_actors() if isinstance(actor, unreal.FightingMatchManager))
+    for field in ("fighter_one_moveset", "fighter_two_moveset"):
+        if not match.get_editor_property(field):
+            match.set_editor_property(field, moveset)
+    if not levels.save_current_level():
+        raise RuntimeError(f"Could not save {LEVEL}.")
+    unreal.log("Test moveset and six moves are ready in L_CombatTest.")
+
+
+if __name__ == "__main__":
+    build()

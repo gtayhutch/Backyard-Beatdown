@@ -1,6 +1,7 @@
 #include "FightingMatchManager.h"
 
 #include "FighterInputBridge.h"
+#include "../Data/MoveDataAsset.h"
 #include "../Data/StageDataAsset.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/Engine.h"
@@ -75,6 +76,15 @@ void AFightingMatchManager::BeginPlay()
         {
             Simulation.InitializeStage(BakedStage);
             Simulation.SaveState(PreviousSnapshot);
+        }
+    }
+    const UFighterMovesetDataAsset* Assets[2] = {FighterOneMoveset, FighterTwoMoveset};
+    for (int32 Index = 0; Index < 2; ++Index)
+    {
+        FBakedMoveset Baked;
+        if (BakeMoveset(Assets[Index], Baked))
+        {
+            Simulation.InitializeMoveset(Index, MoveTemp(Baked));
         }
     }
     if (bRunStartupSelfTest)
