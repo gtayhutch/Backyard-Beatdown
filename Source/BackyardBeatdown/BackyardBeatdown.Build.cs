@@ -7,7 +7,7 @@ public class BackyardBeatdown : ModuleRules
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateDependencyModuleNames.AddRange(new[]
         {
-            "AIModule", "Core", "CoreUObject", "DeveloperSettings", "Engine", "EngineSettings", "InputCore",
+            "AIModule", "Core", "CoreUObject", "DeveloperSettings", "Engine", "EngineSettings", "EnhancedInput", "InputCore",
             "Networking", "Slate", "SlateCore"
         });
         if (Target.bBuildEditor)

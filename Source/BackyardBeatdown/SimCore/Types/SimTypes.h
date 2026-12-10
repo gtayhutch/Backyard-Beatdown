@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Spatial/StageCollisionSolver.h"
+#include "../Input/InputBuffer.h"
 
 #include <type_traits>
 
@@ -9,6 +10,7 @@ inline constexpr int32 kSimTickRate = 60;
 struct FFrameInputPair
 {
     uint16 PlayerInput[2] = {};
+    bool bScreenRelative = false;
 };
 
 struct FFighterSimState
@@ -29,6 +31,7 @@ struct FFighterSimState
     int8 OrbitSign = 0;
     bool bLockFacingYaw = false;
     uint8 MovementReserved[3] = {};
+    FInputRingBuffer InputBuffer{};
 };
 
 struct FMatchStateSnapshot
@@ -40,6 +43,7 @@ struct FMatchStateSnapshot
     uint16 BrokenWallMask = 0;
     uint8 FloorBreakCount = 0;
     uint8 ActiveStageZone = 0;
+    FFixedVec2 CameraRightAxis{FFixed32::FromInt(1), {}};
 };
 
 static_assert(std::is_trivially_copyable_v<FMatchStateSnapshot>);

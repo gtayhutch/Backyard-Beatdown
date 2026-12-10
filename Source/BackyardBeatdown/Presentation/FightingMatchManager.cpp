@@ -1,5 +1,6 @@
 #include "FightingMatchManager.h"
 
+#include "FighterInputBridge.h"
 #include "../Data/StageDataAsset.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/Engine.h"
@@ -60,6 +61,7 @@ namespace
 AFightingMatchManager::AFightingMatchManager()
 {
     PrimaryActorTick.bCanEverTick = true;
+    InputBridge = CreateDefaultSubobject<UFighterInputBridge>(TEXT("FighterInputBridge"));
     Simulation.SaveState(PreviousSnapshot);
 }
 
@@ -100,12 +102,13 @@ void AFightingMatchManager::Tick(float DeltaTime)
     {
         DrawSpatialDebug();
         DrawStageDebug();
+        DrawInputDebug();
     }
 }
 
 void AFightingMatchManager::ReadDebugKeyboard()
 {
-    const APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+    APlayerController* Controller = GetWorld()->GetFirstPlayerController();
     if (!Controller)
     {
         return;
@@ -114,18 +117,28 @@ void AFightingMatchManager::ReadDebugKeyboard()
     {
         return Controller->IsInputKeyDown(Key) ? static_cast<uint16>(Input) : uint16{};
     };
-    CurrentInputs.PlayerInput[0] = ReadKey(EKeys::W, EMovementInput::Forward) |
-        ReadKey(EKeys::S, EMovementInput::Back) | ReadKey(EKeys::Q, EMovementInput::Left) |
-        ReadKey(EKeys::E, EMovementInput::Right) | ReadKey(EKeys::LeftShift, EMovementInput::DashForward) |
-        ReadKey(EKeys::LeftAlt, EMovementInput::Backdash) | ReadKey(EKeys::C, EMovementInput::Crouch) |
-        ReadKey(EKeys::SpaceBar, EMovementInput::Jump);
+    if (bEnableFighterInput && InputBridge->Install(*Controller))
+    {
+        CurrentInputs = InputBridge->ReadInput();
+    }
+    else
+    {
+        CurrentInputs.bScreenRelative = false;
+        CurrentInputs.PlayerInput[0] = ReadKey(EKeys::W, EMovementInput::Forward) |
+            ReadKey(EKeys::S, EMovementInput::Back) | ReadKey(EKeys::Q, EMovementInput::Left) |
+            ReadKey(EKeys::E, EMovementInput::Right) | ReadKey(EKeys::LeftShift, EMovementInput::DashForward) |
+            ReadKey(EKeys::LeftAlt, EMovementInput::Backdash) | ReadKey(EKeys::C, EMovementInput::Crouch) |
+            ReadKey(EKeys::SpaceBar, EMovementInput::Jump);
+    }
 
     constexpr uint8 Save = 1 << 0;
     constexpr uint8 Break = 1 << 1;
     constexpr uint8 Restore = 1 << 2;
+    constexpr uint8 SwapSides = 1 << 3;
     const uint8 StageDebugKeys = (Controller->IsInputKeyDown(EKeys::R) ? Save : 0) |
         (Controller->IsInputKeyDown(EKeys::B) ? Break : 0) |
-        (Controller->IsInputKeyDown(EKeys::T) ? Restore : 0);
+        (Controller->IsInputKeyDown(EKeys::T) ? Restore : 0) |
+        (Controller->IsInputKeyDown(EKeys::X) ? SwapSides : 0);
     const uint8 Pressed = StageDebugKeys & ~PreviousStageDebugKeys;
     PreviousStageDebugKeys = StageDebugKeys;
     if (Pressed & Save)
@@ -140,6 +153,84 @@ void AFightingMatchManager::ReadDebugKeyboard()
     if ((Pressed & Restore) && bHasDebugSavedState)
     {
         LoadState(DebugSavedState);
+    }
+    if (Pressed & SwapSides)
+    {
+        FMatchStateSnapshot Swapped{};
+        SaveState(Swapped);
+        Swap(Swapped.Fighters[0].Position, Swapped.Fighters[1].Position);
+        LoadState(Swapped);
+    }
+}
+
+void AFightingMatchManager::DrawInputDebug()
+{
+    if (!GEngine || !CurrentInputs.bScreenRelative)
+    {
+        return;
+    }
+    const FMatchStateSnapshot& Snapshot = GetCurrentSnapshot();
+    const FInputRingBuffer& Buffer = Snapshot.Fighters[0].InputBuffer;
+    const FSimInputFrame& Frame = Buffer.GetFrame();
+    const auto ButtonsText = [](uint8 Buttons)
+    {
+        FString Text;
+        for (int32 Button = 0; Button < 4; ++Button)
+        {
+            if (Buttons & (1u << Button))
+            {
+                if (!Text.IsEmpty())
+                {
+                    Text += TEXT("+");
+                }
+                Text.AppendInt(Button + 1);
+            }
+        }
+        return Text;
+    };
+    FString History;
+    int32 Age = 0;
+    for (int32 Entry = 0; Entry < 10 && Age < Buffer.FrameCount; ++Entry)
+    {
+        const FSimInputFrame& Start = Buffer.GetFrame(Age);
+        int32 Hold = 1;
+        while (Age + Hold < Buffer.FrameCount && Buffer.GetFrame(Age + Hold).RawMask == Start.RawMask &&
+            Buffer.GetFrame(Age + Hold).NumpadDir == Start.NumpadDir)
+        {
+            ++Hold;
+        }
+        History += FString::Printf(TEXT("  %d%s[%df]"), static_cast<int32>(Start.NumpadDir), *ButtonsText(Start.HeldButtons), Hold);
+        Age += Hold;
+    }
+    const uint64 Key = uint64{GetUniqueID()} << 3;
+    GEngine->AddOnScreenDebugMessage(Key + 1, 0.1f, FColor::Green, FString::Printf(TEXT("P1 %d %s  |  History %s"),
+        static_cast<int32>(Frame.NumpadDir), *ButtonsText(Frame.HeldButtons), *History));
+    if (Snapshot.SimFrame == LastInputDebugFrame)
+    {
+        return;
+    }
+    LastInputDebugFrame = Snapshot.SimFrame;
+    const FBufferedAction& Action = Buffer.PendingAction;
+    const TCHAR* Detected = nullptr;
+    if (Action.RemainingBufferFrames == FInputRingBuffer::ActionLifetime && Action.Buttons == 3)
+    {
+        Detected = TEXT("1+2 (COMBINED)");
+    }
+    if (Frame.NumpadDir != Buffer.GetFrame(1).NumpadDir)
+    {
+        if (Buffer.Matches({EMotionType::CrouchDash})) { Detected = TEXT("CROUCH DASH (6,5,2,3)"); }
+        else if (Buffer.Matches({EMotionType::QCF})) { Detected = TEXT("QCF (236)"); }
+        else if (Buffer.Matches({EMotionType::QCB})) { Detected = TEXT("QCB (214)"); }
+        else if (Buffer.Matches({EMotionType::DoubleTapForward})) { Detected = TEXT("f,f"); }
+        else if (Buffer.Matches({EMotionType::DoubleTapBack})) { Detected = TEXT("b,b"); }
+    }
+    if (Detected)
+    {
+        GEngine->AddOnScreenDebugMessage(Key + 2, 1.2f, FColor::Cyan, FString::Printf(TEXT("DETECTED: %s"), Detected));
+    }
+    if (Buffer.Matches({EMotionType::JustFrame, Frame.NumpadDir, Frame.NewlyPressedButtons}))
+    {
+        GEngine->AddOnScreenDebugMessage(Key + 3, 1.2f, FColor::Cyan, TEXT("DETECTED: JUST FRAME!"));
     }
 }
 

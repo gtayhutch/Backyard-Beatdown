@@ -1,5 +1,54 @@
 #include "SimTypes.h"
 
+namespace
+{
+    uint16 ReadMovementInput(const FFighterSimState& Fighter, bool bIsOnLeftSide)
+    {
+        const FInputRingBuffer& Input = Fighter.InputBuffer;
+        const auto Bit = [](EMovementInput Movement) { return static_cast<uint16>(Movement); };
+        const ENumpadDir Dir = Input.GetFrame().NumpadDir;
+        const uint8 Num = static_cast<uint8>(Dir);
+        const bool bDirectionChanged = Dir != Input.GetFrame(1).NumpadDir;
+        const bool bStepUp = Input.TapDirection(ENumpadDir::Up) ||
+            (Dir == ENumpadDir::Up && (Input.GetDirectionHoldFrames() >= 7 || Input.DoubleTapDirection(Dir)));
+        const bool bAlreadyStepping = Fighter.SpatialMove == ESpatialMove::Sidestep || Fighter.SpatialMove == ESpatialMove::Sidewalk;
+        const bool bKeepStepping = bAlreadyStepping && !bDirectionChanged &&
+            (Dir == ENumpadDir::Up || Dir == ENumpadDir::Down);
+        const bool bStepDown = Input.TapDirection(ENumpadDir::Down) ||
+            (Dir == ENumpadDir::Down && Input.DoubleTapDirection(Dir));
+        uint16 Result = 0;
+        if (bKeepStepping)
+        {
+            Result |= Bit(Fighter.OrbitSign > 0 ? EMovementInput::Right : EMovementInput::Left);
+        }
+        else if (bStepUp || bStepDown)
+        {
+            Result |= Bit(bStepUp == bIsOnLeftSide ? EMovementInput::Right : EMovementInput::Left);
+        }
+        else if (Num <= 3)
+        {
+            Result |= Bit(EMovementInput::Crouch);
+        }
+        if (Dir == ENumpadDir::Forward)
+        {
+            Result |= Bit(EMovementInput::Forward);
+            if (bDirectionChanged && Input.Matches({EMotionType::DoubleTapForward}))
+            {
+                Result |= Bit(EMovementInput::DashForward);
+            }
+        }
+        if (Dir == ENumpadDir::Back)
+        {
+            Result |= Bit(EMovementInput::Back);
+            if (bDirectionChanged && Input.Matches({EMotionType::DoubleTapBack}))
+            {
+                Result |= Bit(EMovementInput::Backdash);
+            }
+        }
+        return Result;
+    }
+}
+
 uint32 ComputeSnapshotChecksum(const FMatchStateSnapshot& Snapshot)
 {
     uint32 Hash = 2166136261u;
@@ -69,8 +118,21 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
     {
         FCombatAxisFrame Axes[2];
         FCombatAxisSolver::UpdateAxes(CurrentSnapshot, Axes);
+        FFrameInputPair MovementInputs = Inputs;
+        if (Inputs.bScreenRelative)
+        {
+            for (int32 Index = 0; Index < 2; ++Index)
+            {
+                FInputRingBuffer& Buffer = CurrentSnapshot.Fighters[Index].InputBuffer;
+                const FFixedVec2& Forward = Axes[Index].ForwardAxis;
+                const FFixedVec2& CameraRight = CurrentSnapshot.CameraRightAxis;
+                Buffer.Push(Inputs.PlayerInput[Index], Forward, CameraRight);
+                MovementInputs.PlayerInput[Index] = ReadMovementInput(CurrentSnapshot.Fighters[Index],
+                    FInputRingBuffer::IsOnLeftSide(Forward, CameraRight));
+            }
+        }
         const FFixedVec3 BeforeMovement[2] = {CurrentSnapshot.Fighters[0].Position, CurrentSnapshot.Fighters[1].Position};
-        FMovementSolver::StepMovement(CurrentSnapshot, Inputs, Axes, MovementConfig);
+        FMovementSolver::StepMovement(CurrentSnapshot, MovementInputs, Axes, MovementConfig);
         FStageCollisionSolver::ResolveStageBounds(CurrentSnapshot, Stage, MovementConfig.PushRadius);
         FMovementSolver::ResolvePushCylinders(CurrentSnapshot, MovementConfig);
         if (!Stage.bIsInfiniteStage)

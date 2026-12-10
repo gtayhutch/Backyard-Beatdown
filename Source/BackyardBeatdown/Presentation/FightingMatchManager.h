@@ -5,6 +5,7 @@
 #include "FightingMatchManager.generated.h"
 
 class UStageDataAsset;
+class UFighterInputBridge;
 
 inline constexpr double kFixedDeltaSeconds = 1.0 / kSimTickRate;
 
@@ -25,6 +26,7 @@ public:
     float GetRenderAlpha() const { return RenderAlpha; }
     void SetDebugMovementInput(const FFrameInputPair& Inputs) { CurrentInputs = Inputs; }
     const FBakedStage& GetBakedStage() const { return Simulation.GetStage(); }
+    UFighterInputBridge* GetInputBridge() const { return InputBridge; }
 
     UPROPERTY(EditAnywhere, Category="Simulation|Stage")
     TObjectPtr<UStageDataAsset> StageDataAsset;
@@ -38,6 +40,9 @@ public:
     UPROPERTY(EditAnywhere, Category="Simulation|Verification")
     bool bEnableDebugKeyboard = false;
 
+    UPROPERTY(EditAnywhere, Category="Simulation|Verification")
+    bool bEnableFighterInput = true;
+
     UFUNCTION(BlueprintCallable, Category="Simulation|Verification")
     bool RunSystem01DeterminismTest();
 
@@ -48,10 +53,15 @@ private:
     void ReadDebugKeyboard();
     void DrawSpatialDebug() const;
     void DrawStageDebug() const;
+    void DrawInputDebug();
+
+    UPROPERTY(VisibleAnywhere, Category="Simulation|Input")
+    TObjectPtr<UFighterInputBridge> InputBridge;
 
     FMatchStateSnapshot DebugSavedState{};
     uint8 PreviousStageDebugKeys = 0;
     bool bHasDebugSavedState = false;
+    int32 LastInputDebugFrame = -1;
 
     FFightingSimulation Simulation;
     FMatchStateSnapshot PreviousSnapshot{};
