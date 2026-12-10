@@ -3,6 +3,7 @@
 #include "../Spatial/StageCollisionSolver.h"
 #include "../Input/InputBuffer.h"
 #include "../Combat/BakedMoveset.h"
+#include "../Combat/FighterStateTypes.h"
 
 #include <type_traits>
 
@@ -21,7 +22,7 @@ struct FFighterSimState
     FFixed32 FacingYaw{};
     int32 Health = 180;
     int32 MaxHealth = 180;
-    uint8 CurrentState = 0;
+    EFighterState CurrentState = EFighterState::Idle;
     uint8 Reserved[3] = {};
     int32 StateFrame = 0;
     int32 MoveTimer = 0;
@@ -35,6 +36,14 @@ struct FFighterSimState
     FInputRingBuffer InputBuffer{};
     int32 ActiveMoveID = -1;
     int32 QueuedStringMoveID = -1;
+    int32 QueuedStringExecuteFrame = -1;
+    int32 ActiveStanceID = 0;
+    int32 StunRemainingFrames = 0;
+    int32 WhileStandingTimer = 0;
+    int32 ForwardRunFrames = 0;
+    uint32 HitTrackingMask = 0;
+    bool bIsBackturned = false;
+    uint8 FighterStateReserved[3] = {};
 };
 
 struct FMatchStateSnapshot

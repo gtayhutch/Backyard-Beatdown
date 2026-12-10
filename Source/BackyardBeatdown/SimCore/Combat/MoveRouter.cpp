@@ -71,6 +71,8 @@ FMoveRouteResult FMoveRouter::ResolveMove(const FBakedMoveset& Moveset, const FM
         if ((Move.AllowedEntryContexts & EntryContextBit(Ctx.EntryContext)) == 0 ||
             (Move.RequiredStanceID != 0 && Move.RequiredStanceID != Ctx.ActiveStanceID) ||
             !MatchesCommand(Move.RequiredDirection, Move.RequiredButtonMask, Action) ||
+            (Move.RequiredMotion == EMotionType::JustFrame &&
+                (Action.JustFrameButtons & Move.RequiredButtonMask) != Move.RequiredButtonMask) ||
             (Move.RequiredMotion != EMotionType::None && (Action.MotionMask & MotionBit(Move.RequiredMotion)) == 0))
         {
             continue;

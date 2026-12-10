@@ -14,7 +14,7 @@ struct FInputRingBuffer
     int32 FrameCount = 0;
     uint16 PrevButtonMask = 0;
     uint8 ConsumedButtonMask = 0;
-    uint8 Reserved = 0;
+    uint8 LastCombinedButtons = 0;
 
     void Push(uint16 RawMask, const FFixedVec2& FighterForwardAxis, const FFixedVec2& CameraRightAxis,
         ESOCDMode SOCDMode = ESOCDMode::Neutral);

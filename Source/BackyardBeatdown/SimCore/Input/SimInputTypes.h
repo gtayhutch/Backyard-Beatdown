@@ -52,5 +52,5 @@ struct FBufferedAction
     ENumpadDir Direction = ENumpadDir::Neutral;
     uint8 Buttons = 0;
     uint8 MotionMask = 0;
-    uint8 Reserved = 0;
+    uint8 JustFrameButtons = 0;
 };

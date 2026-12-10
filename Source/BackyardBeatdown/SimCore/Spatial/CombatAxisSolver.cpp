@@ -29,7 +29,7 @@ void FCombatAxisSolver::UpdateAxes(FMatchStateSnapshot& State, FCombatAxisFrame 
         OutAxes[Index] = BuildAxis(Fighter.Position.GetXY(), State.Fighters[1 - Index].Position.GetXY(),
             Fighter.SavedForwardAxis);
         Fighter.SavedForwardAxis = OutAxes[Index].ForwardAxis;
-        if (!Fighter.bLockFacingYaw && Fighter.SpatialMove != ESpatialMove::Sidestep)
+        if (!Fighter.bLockFacingYaw && Fighter.SpatialMove != ESpatialMove::Sidestep && CanAutoFace(Fighter.CurrentState))
         {
             Fighter.FacingYaw = OutAxes[Index].AngleToOpponentDeg;
         }

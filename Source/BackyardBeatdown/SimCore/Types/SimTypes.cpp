@@ -1,4 +1,5 @@
 #include "SimTypes.h"
+#include "../Combat/FighterStateMachine.h"
 
 namespace
 {
@@ -14,7 +15,7 @@ namespace
         const bool bAlreadyStepping = Fighter.SpatialMove == ESpatialMove::Sidestep || Fighter.SpatialMove == ESpatialMove::Sidewalk;
         const bool bKeepStepping = bAlreadyStepping && !bDirectionChanged &&
             (Dir == ENumpadDir::Up || Dir == ENumpadDir::Down);
-        const bool bStepDown = Input.TapDirection(ENumpadDir::Down) ||
+        const bool bStepDown = (Dir == ENumpadDir::Neutral && Input.TapDirection(ENumpadDir::Down)) ||
             (Dir == ENumpadDir::Down && Input.DoubleTapDirection(Dir));
         uint16 Result = 0;
         if (bKeepStepping)
@@ -105,7 +106,7 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
     for (int32 Index = 0; Index < 2; ++Index)
     {
         FFighterSimState& Fighter = CurrentSnapshot.Fighters[Index];
-        if (Fighter.StateFrame < MaxFrame)
+        if ((!Inputs.bScreenRelative || bTestMotion) && Fighter.StateFrame < MaxFrame)
         {
             ++Fighter.StateFrame;
         }
@@ -137,6 +138,8 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
                 Buffer.Push(Inputs.PlayerInput[Index], Forward, CameraRight);
                 MovementInputs.PlayerInput[Index] = ReadMovementInput(CurrentSnapshot.Fighters[Index],
                     FInputRingBuffer::IsOnLeftSide(Forward, CameraRight));
+                MovementInputs.PlayerInput[Index] = FFighterStateMachine::TickFighter(CurrentSnapshot.Fighters[Index],
+                    Movesets[Index], Axes[Index], MovementInputs.PlayerInput[Index]);
             }
         }
         const FFixedVec3 BeforeMovement[2] = {CurrentSnapshot.Fighters[0].Position, CurrentSnapshot.Fighters[1].Position};
@@ -149,6 +152,13 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
                 CurrentSnapshot.Fighters[0].Position.GetXY(), CurrentSnapshot.Fighters[1].Position.GetXY()};
             FStageCollisionSolver::ResolveStageBounds(CurrentSnapshot, Stage, MovementConfig.PushRadius);
             FStageCollisionSolver::ResolveWallPushTransfer(CurrentSnapshot, Stage, MovementConfig, BeforeReclamp, BeforeMovement);
+        }
+        if (Inputs.bScreenRelative)
+        {
+            for (FFighterSimState& Fighter : CurrentSnapshot.Fighters)
+            {
+                FFighterStateMachine::FinishMovement(Fighter);
+            }
         }
         FCombatAxisSolver::UpdateAxes(CurrentSnapshot, Axes);
     }

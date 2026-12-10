@@ -213,6 +213,12 @@ void AFightingMatchManager::DrawInputDebug()
         Age += Hold;
     }
     const uint64 Key = uint64{GetUniqueID()} << 3;
+    const FFighterSimState& Fighter = Snapshot.Fighters[0];
+    GEngine->AddOnScreenDebugMessage(Key + 4, 0.1f, FColor::Yellow,
+        FString::Printf(TEXT("State %s  |  Frame %d  |  Move %d  |  Queued %d  |  WS %d  |  BT %s"),
+            *StaticEnum<EFighterState>()->GetNameStringByValue(static_cast<int64>(Fighter.CurrentState)),
+            Fighter.StateFrame, Fighter.ActiveMoveID, Fighter.QueuedStringMoveID, Fighter.WhileStandingTimer,
+            Fighter.bIsBackturned ? TEXT("yes") : TEXT("no")));
     GEngine->AddOnScreenDebugMessage(Key + 1, 0.1f, FColor::Green, FString::Printf(TEXT("P1 %d %s  |  History %s"),
         static_cast<int32>(Frame.NumpadDir), *ButtonsText(Frame.HeldButtons), *History));
     if (Snapshot.SimFrame == LastInputDebugFrame)
@@ -220,9 +226,8 @@ void AFightingMatchManager::DrawInputDebug()
         return;
     }
     LastInputDebugFrame = Snapshot.SimFrame;
-    const FBufferedAction& Action = Buffer.PendingAction;
     const TCHAR* Detected = nullptr;
-    if (Action.RemainingBufferFrames == FInputRingBuffer::ActionLifetime && Action.Buttons == 3)
+    if (Buffer.LastCombinedButtons == 3)
     {
         Detected = TEXT("1+2 (COMBINED)");
     }

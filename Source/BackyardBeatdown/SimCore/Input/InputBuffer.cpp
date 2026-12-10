@@ -49,6 +49,7 @@ void FInputRingBuffer::Push(uint16 RawMask, const FFixedVec2& FighterForwardAxis
     FrameCount += FrameCount < Capacity;
     PrevButtonMask = Buttons;
     ConsumedButtonMask &= Buttons;
+    LastCombinedButtons = Pressed ? GetCombinedButtons() : 0;
 
     if (PendingAction.RemainingBufferFrames > 0 && --PendingAction.RemainingBufferFrames == 0)
     {
@@ -67,7 +68,8 @@ void FInputRingBuffer::Push(uint16 RawMask, const FFixedVec2& FighterForwardAxis
                 Motions |= MotionBit(Motion);
             }
         }
-        PendingAction = {ActionLifetime, Direction, GetCombinedButtons(), Motions, 0};
+        const uint8 ExactButtons = (Motions & MotionBit(EMotionType::JustFrame)) ? Pressed : 0;
+        PendingAction = {ActionLifetime, Direction, LastCombinedButtons, Motions, ExactButtons};
     }
 }
 
