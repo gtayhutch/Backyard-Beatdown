@@ -3,12 +3,12 @@
 #include "TestFighterMoveset.h"
 #include "../Data/StageDataAsset.h"
 #include "../Data/ThrowDataAsset.h"
+#include "../Presentation/CombatTestGameMode.h"
 #include "../Presentation/FightingCameraActor.h"
 #include "../Presentation/FightingMatchManager.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
-#include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/WorldSettings.h"
 #include "HAL/PlatformTime.h"
@@ -33,6 +33,7 @@ bool FVerifySystem12PIE::Update()
         return true;
     }
     Test->TestTrue(TEXT("The dynamic camera owns the view target"), World->GetFirstPlayerController()->GetViewTarget() == *Camera);
+    Test->TestNull(TEXT("The combat test view has no default player pawn"), World->GetFirstPlayerController()->GetPawn());
     const auto& State = Match->GetCurrentSnapshot();
     const auto Settle = [&Camera]()
     {
@@ -131,7 +132,7 @@ bool FSystem12CameraTest::RunTest(const FString&)
 {
     UWorld* World = FAutomationEditorCommonUtils::CreateNewMap();
     if (!TestNotNull(TEXT("Transient PIE map"), World)) { return false; }
-    World->GetWorldSettings()->DefaultGameMode = AGameModeBase::StaticClass();
+    World->GetWorldSettings()->DefaultGameMode = ACombatTestGameMode::StaticClass();
     auto* Match = World->SpawnActor<AFightingMatchManager>();
     auto* Camera = World->SpawnActor<AFightingCameraActor>();
     Camera->MatchManager = Match;

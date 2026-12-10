@@ -2,10 +2,10 @@
 
 #include "../Presentation/FighterInputBridge.h"
 #include "../Presentation/FightingMatchManager.h"
+#include "../Presentation/CombatTestGameMode.h"
 
 #include "Engine/World.h"
 #include "EngineUtils.h"
-#include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/WorldSettings.h"
 #include "HAL/PlatformTime.h"
@@ -147,7 +147,7 @@ bool FSystem04InputTest::RunTest(const FString& Parameters)
     {
         return false;
     }
-    World->GetWorldSettings()->DefaultGameMode = AGameModeBase::StaticClass();
+    World->GetWorldSettings()->DefaultGameMode = ACombatTestGameMode::StaticClass();
     if (!TestNotNull(TEXT("Fighting match manager"), World->SpawnActor<AFightingMatchManager>()))
     {
         return false;

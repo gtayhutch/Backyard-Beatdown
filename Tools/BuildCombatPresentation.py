@@ -28,6 +28,8 @@ def build():
 
     if not levels.load_level(LEVEL):
         raise RuntimeError("Create L_CombatTest before adding its presentation.")
+    editor = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
+    editor.get_editor_world().get_world_settings().set_editor_property("default_game_mode", unreal.CombatTestGameMode)
     match = next(actor for actor in actors.get_all_level_actors() if isinstance(actor, unreal.FightingMatchManager))
     feedback = match.get_editor_property("feedback")
     feedback.set_editor_property("draw_debug_feedback", True)
@@ -171,6 +173,15 @@ def build():
     if not fighting_camera:
         fighting_camera = actors.spawn_actor_from_class(unreal.FightingCameraActor, unreal.Vector(0, 480, 185))
         fighting_camera.set_actor_label("Fighting Camera")
+    fill = next((actor for actor in cameras if actor.get_actor_label() == "Combat Test Fill"), None)
+    if not fill:
+        fill = actors.spawn_actor_from_class(unreal.PointLight, unreal.Vector(0, 280, 225))
+        fill.set_actor_label("Combat Test Fill")
+    light = fill.get_component_by_class(unreal.PointLightComponent)
+    light.set_editor_property("intensity_units", unreal.LightUnits.LUMENS)
+    light.set_intensity(300.0)
+    light.set_attenuation_radius(760.0)
+    light.set_cast_shadows(False)
     if not levels.save_current_level():
         raise RuntimeError(f"Unable to save {LEVEL}.")
     unreal.log("Combat presentation ready with two animated fighters and baked advancing root motion.")
