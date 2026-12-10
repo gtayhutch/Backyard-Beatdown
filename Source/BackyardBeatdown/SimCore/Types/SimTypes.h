@@ -4,6 +4,8 @@
 #include "../Input/InputBuffer.h"
 #include "../Combat/BakedMoveset.h"
 #include "../Combat/FighterStateTypes.h"
+#include "../Combat/ComboEngine.h"
+#include "../Combat/CombatResolutionSolver.h"
 
 #include <type_traits>
 
@@ -44,6 +46,9 @@ struct FFighterSimState
     uint32 LandedHitIDMask = 0;
     bool bIsBackturned = false;
     uint8 FighterStateReserved[3] = {};
+    int32 RecoverableHealth = 0;
+    FFixedVec2 HitPushVelocity{};
+    FComboState ComboState{};
 };
 
 struct FMatchStateSnapshot
@@ -79,6 +84,7 @@ public:
     const FBakedStage& GetStage() const { return Stage; }
     const FBakedMoveset& GetMoveset(int32 FighterIndex) const { return Movesets[FighterIndex]; }
     const FFrameHits& GetFrameHits() const { return FrameHits; }
+    const FResolvedFrameHits& GetResolvedHits() const { return ResolvedHits; }
     bool TryTriggerWallBreak(int32 SegmentIndex) { return FStageCollisionSolver::TryTriggerWallBreak(CurrentSnapshot, Stage, SegmentIndex); }
 
 private:
@@ -87,4 +93,5 @@ private:
     FBakedStage Stage{};
     FBakedMoveset Movesets[2];
     FFrameHits FrameHits{};
+    FResolvedFrameHits ResolvedHits{};
 };

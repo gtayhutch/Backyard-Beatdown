@@ -44,6 +44,8 @@ struct FBakedMove
     int32 Damage = 12;
     int32 ChipDamage = 0;
     bool bIsPowerCrush = false;
+    bool bBreaksNeutralGuard = false;
+    bool bBreaksWalls = false;
     int32 ArmorStartFrame = 0;
     int32 ArmorEndFrame = 0;
     bool bIsTornado = false;

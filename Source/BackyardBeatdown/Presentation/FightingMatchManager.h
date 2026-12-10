@@ -29,6 +29,7 @@ public:
     const FBakedStage& GetBakedStage() const { return Simulation.GetStage(); }
     UFighterInputBridge* GetInputBridge() const { return InputBridge; }
     const FFrameHits& GetFrameHits() const { return Simulation.GetFrameHits(); }
+    const FResolvedFrameHits& GetResolvedHits() const { return Simulation.GetResolvedHits(); }
     const FBakedMoveset& GetBakedMoveset(int32 FighterIndex) const { return Simulation.GetMoveset(FighterIndex); }
 
     UPROPERTY(EditAnywhere, Category="Simulation|Stage")

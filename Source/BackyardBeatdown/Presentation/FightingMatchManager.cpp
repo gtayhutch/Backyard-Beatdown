@@ -255,6 +255,11 @@ void AFightingMatchManager::DrawInputDebug()
             *StaticEnum<EFighterState>()->GetNameStringByValue(static_cast<int64>(Fighter.CurrentState)),
             Fighter.StateFrame, Fighter.ActiveMoveID, Fighter.QueuedStringMoveID, Fighter.WhileStandingTimer,
             Fighter.bIsBackturned ? TEXT("yes") : TEXT("no")));
+    const FFighterSimState& Opponent = Snapshot.Fighters[1];
+    GEngine->AddOnScreenDebugMessage(Key + 5, 0.1f, FColor::White,
+        FString::Printf(TEXT("P1 HP %d + %d gray   |   P2 HP %d + %d gray   |   P2 combo %d (%d damage)"),
+            Fighter.Health, Fighter.RecoverableHealth, Opponent.Health, Opponent.RecoverableHealth,
+            Opponent.ComboState.HitCount, Opponent.ComboState.TotalComboDamage));
     GEngine->AddOnScreenDebugMessage(Key + 1, 0.1f, FColor::Green, FString::Printf(TEXT("P1 %d %s  |  History %s"),
         static_cast<int32>(Frame.NumpadDir), *ButtonsText(Frame.HeldButtons), *History));
     if (Snapshot.SimFrame == LastInputDebugFrame)
@@ -367,13 +372,19 @@ void AFightingMatchManager::StepSimulation(const FFrameInputPair& Inputs, bool b
     Simulation.StepSimulation(Inputs, bIsResimulating, bTestMotion);
     if (bDrawSpatialDebug && !bIsResimulating && GEngine)
     {
-        const FFrameHits& Hits = GetFrameHits();
+        const FResolvedFrameHits& Hits = GetResolvedHits();
         for (int32 Index = 0; Index < Hits.Count; ++Index)
         {
-            const FHitEvent& Hit = Hits.Events[Index];
+            const FResolvedHitResult& Result = Hits.Hits[Index];
+            const FHitEvent& Hit = Result.Hit;
+            const TCHAR* Label = Result.Outcome == EHitOutcome::Blocked ? TEXT("Block") :
+                Result.Outcome == EHitOutcome::CounterHit ? TEXT("Counter hit") :
+                Result.Outcome == EHitOutcome::PowerCrushAbsorbed ? TEXT("Armor") : TEXT("Hit");
             GEngine->AddOnScreenDebugMessage(INDEX_NONE, 1.25f, FColor::Red,
-                FString::Printf(TEXT("P%d hit P%d | move %d / hit %d%s"), Hit.AttackerIndex + 1,
-                    Hit.DefenderIndex + 1, Hit.MoveID, Hit.HitID, Hit.bIsSimultaneousTrade ? TEXT(" | trade") : TEXT("")));
+                FString::Printf(TEXT("P%d %s P%d | move %d | %d damage (%d%%)%s%s%s"), Hit.AttackerIndex + 1, Label,
+                    Hit.DefenderIndex + 1, Hit.MoveID, Result.Damage, Result.ScalePercent,
+                    Hit.bIsSimultaneousTrade ? TEXT(" | trade") : TEXT(""), Result.bTornado ? TEXT(" | Tornado") : TEXT(""),
+                    Result.bWallSplat ? TEXT(" | Wall splat") : TEXT("")));
         }
     }
 }

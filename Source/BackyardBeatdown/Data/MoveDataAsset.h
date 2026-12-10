@@ -124,6 +124,12 @@ public:
     UPROPERTY(EditAnywhere, Category="Armor")
     bool bIsPowerCrush = false;
 
+    UPROPERTY(EditAnywhere, Category="Combat")
+    bool bBreaksNeutralGuard = false;
+
+    UPROPERTY(EditAnywhere, Category="Combat")
+    bool bBreaksWalls = false;
+
     UPROPERTY(EditAnywhere, Category="Armor")
     int32 ArmorStartFrame = 0;
 

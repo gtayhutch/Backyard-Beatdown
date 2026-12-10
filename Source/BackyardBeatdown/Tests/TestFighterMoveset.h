@@ -2,7 +2,7 @@
 
 #include "../Data/MoveDataAsset.h"
 
-inline UFighterMovesetDataAsset* MakeTestFighterMoveset(UObject* Outer)
+inline UFighterMovesetDataAsset* MakeTestFighterMoveset(UObject* Outer, bool bIncludeResolutionMoves = false)
 {
     auto* Data = NewObject<UFighterMovesetDataAsset>(Outer);
     const auto Add = [Data](const TCHAR* Tag, uint8 Dir, uint8 Buttons, EEntryContext Context, int32 Startup)
@@ -41,6 +41,7 @@ inline UFighterMovesetDataAsset* MakeTestFighterMoveset(UObject* Outer)
     WS4->HitAdvantage = 5;
     Homing->TrackingType = ETrackingType::Homing;
     Homing->bLaunchesOnCH = true;
+    Homing->CHLaunchVelocity = {2.5, 0.0, 11.0};
     const auto Connect = [](UMoveDataAsset* From, UMoveDataAsset* To, uint8 Direction, uint8 Buttons)
     {
         FStringBranchAuthoring& Branch = From->StringBranches.AddDefaulted_GetRef();
@@ -68,5 +69,21 @@ inline UFighterMovesetDataAsset* MakeTestFighterMoveset(UObject* Outer)
     AddHitbox(DF1, {20, 0, 110}, {110, 0, 110}, 16);
     AddHitbox(WS4, {15, 0, 105}, {112, 0, 105}, 16);
     AddHitbox(Homing, {10, -40, 140}, {120, 40, 140}, 18);
+    if (bIncludeResolutionMoves)
+    {
+        auto* Launcher = Add(TEXT("M_Launcher_df2"), 3, 2, EEntryContext::Standing, 15);
+        Launcher->HitLevel = EHitLevel::Mid;
+        Launcher->bLaunchesOnHit = true;
+        Launcher->LaunchVelocity = {2.5, 0.0, 11.0};
+        AddHitbox(Launcher, {18, 0, 108}, {118, 0, 142}, 19);
+        auto* Armor = Add(TEXT("M_PowerCrush_f12"), 6, 3, EEntryContext::Standing, 18);
+        Armor->HitLevel = EHitLevel::Mid;
+        Armor->bIsPowerCrush = true;
+        Armor->ArmorStartFrame = 7;
+        Armor->ArmorEndFrame = 17;
+        Armor->bIsTornado = true;
+        Armor->bIsWallSplat = true;
+        AddHitbox(Armor, {20, 0, 117}, {125, 0, 117}, 22);
+    }
     return Data;
 }

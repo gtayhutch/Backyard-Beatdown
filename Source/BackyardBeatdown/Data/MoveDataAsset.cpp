@@ -85,6 +85,8 @@ bool BakeMoveset(const UFighterMovesetDataAsset* Source, FBakedMoveset& OutMoves
         Move.Damage = Asset.Damage;
         Move.ChipDamage = Asset.ChipDamage;
         Move.bIsPowerCrush = Asset.bIsPowerCrush;
+        Move.bBreaksNeutralGuard = Asset.bBreaksNeutralGuard;
+        Move.bBreaksWalls = Asset.bBreaksWalls;
         Move.ArmorStartFrame = Asset.ArmorStartFrame;
         Move.ArmorEndFrame = Asset.ArmorEndFrame;
         Move.bIsTornado = Asset.bIsTornado;

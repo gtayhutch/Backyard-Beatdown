@@ -74,6 +74,7 @@ void FFightingSimulation::InitializeStage(const FBakedStage& InStage)
     MovementConfig.FloorZ = Stage.FloorZ;
     CurrentSnapshot = FMatchStateSnapshot{};
     FrameHits = {};
+    ResolvedHits = {};
     for (int32 Index = 0; Index < 2; ++Index)
     {
         FFighterSimState& Fighter = CurrentSnapshot.Fighters[Index];
@@ -95,6 +96,7 @@ void FFightingSimulation::InitializeMoveset(int32 FighterIndex, FBakedMoveset In
 void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*bIsResimulating*/, bool bTestMotion)
 {
     FrameHits = {};
+    ResolvedHits = {};
     constexpr int32 MaxFrame = std::numeric_limits<int32>::max();
     if (CurrentSnapshot.SimFrame == MaxFrame)
     {
@@ -146,6 +148,13 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
             }
         }
         const FFixedVec3 BeforeMovement[2] = {CurrentSnapshot.Fighters[0].Position, CurrentSnapshot.Fighters[1].Position};
+        if (Inputs.bScreenRelative)
+        {
+            for (FFighterSimState& Fighter : CurrentSnapshot.Fighters)
+            {
+                FComboEngine::TickBeforeMovement(Fighter);
+            }
+        }
         FMovementSolver::StepMovement(CurrentSnapshot, MovementInputs, Axes, MovementConfig);
         FStageCollisionSolver::ResolveStageBounds(CurrentSnapshot, Stage, MovementConfig.PushRadius);
         FMovementSolver::ResolvePushCylinders(CurrentSnapshot, MovementConfig);
@@ -161,6 +170,17 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
             for (FFighterSimState& Fighter : CurrentSnapshot.Fighters)
             {
                 FFighterStateMachine::FinishMovement(Fighter);
+                FComboEngine::FinishMovement(Fighter, Stage.FloorZ);
+            }
+            for (int32 Index = 0; Index < 2; ++Index)
+            {
+                const FFighterSimState& Fighter = CurrentSnapshot.Fighters[Index];
+                if ((Fighter.CurrentState == EFighterState::AirborneLaunch || Fighter.CurrentState == EFighterState::TornadoSpin) &&
+                    Fighter.Velocity.GetXY() != FFixedVec2{})
+                {
+                    FCombatResolutionSolver::TryWallSplat(CurrentSnapshot, Index, Stage,
+                        Fighter.Velocity.GetXY(), MovementConfig.PushRadius, false);
+                }
             }
         }
         FCombatAxisSolver::UpdateAxes(CurrentSnapshot, Axes);
@@ -168,6 +188,7 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
         {
             FCombatCollisionSolver::ApplyAttackTracking(CurrentSnapshot, Movesets, Axes);
             FrameHits = FCombatCollisionSolver::EvaluateCombatHits(CurrentSnapshot, Movesets);
+            ResolvedHits = FCombatResolutionSolver::ResolveHits(CurrentSnapshot, FrameHits, Movesets, Stage, Axes, MovementConfig.PushRadius);
         }
     }
 }
@@ -181,4 +202,5 @@ void FFightingSimulation::LoadState(const FMatchStateSnapshot& InSnapshot)
 {
     CurrentSnapshot = InSnapshot;
     FrameHits = {};
+    ResolvedHits = {};
 }

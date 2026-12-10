@@ -1,4 +1,4 @@
-"""Author and assign the six deterministic combat test moves in Unreal."""
+"""Author and assign the deterministic combat test moves in Unreal."""
 
 import unreal
 
@@ -34,7 +34,13 @@ def build():
         }),
         ("M_DF1", 3, 1, 1, 13, {"hit_level": unreal.HitLevel.MID, "block_advantage": -1, "hit_advantage": 6}),
         ("M_WS4", 0, 8, 4, 11, {"hit_level": unreal.HitLevel.MID, "block_advantage": -6, "hit_advantage": 5}),
-        ("M_Homing_b4", 4, 8, 1, 16, {"tracking_type": unreal.TrackingType.HOMING, "launches_on_ch": True}),
+        ("M_Homing_b4", 4, 8, 1, 16, {"tracking_type": unreal.TrackingType.HOMING, "launches_on_ch": True,
+                                        "ch_launch_velocity": unreal.Vector(2.5, 0, 11)}),
+        ("M_Launcher_df2", 3, 2, 1, 15, {"hit_level": unreal.HitLevel.MID, "launches_on_hit": True,
+                                           "launch_velocity": unreal.Vector(2.5, 0, 11)}),
+        ("M_PowerCrush_f12", 6, 3, 1, 18, {"hit_level": unreal.HitLevel.MID, "is_power_crush": True,
+                                              "armor_start_frame": 7, "armor_end_frame": 17,
+                                              "is_tornado": True, "is_wall_splat": True}),
     ]
     moves = [asset(spec[0], unreal.MoveDataAsset) for spec in specs]
     capsules = [
@@ -44,6 +50,8 @@ def build():
         ((20, 0, 110), (110, 0, 110), 16),
         ((15, 0, 105), (112, 0, 105), 16),
         ((10, -40, 140), (120, 40, 140), 18),
+        ((18, 0, 108), (118, 0, 142), 19),
+        ((20, 0, 117), (125, 0, 117), 22),
     ]
     for index, ((name, direction, buttons, contexts, startup, properties), (move, created)) in enumerate(zip(specs, moves)):
         if not move.get_editor_property("hitboxes"):
@@ -62,6 +70,10 @@ def build():
             if not created and not assets.save_loaded_asset(move):
                 raise RuntimeError(f"Unable to save collision data for {name}.")
         if not created:
+            if index == 5 and not move.get_editor_property("ch_launch_velocity").length():
+                move.set_editor_property("ch_launch_velocity", properties["ch_launch_velocity"])
+                if not assets.save_loaded_asset(move):
+                    raise RuntimeError(f"Unable to save {name}.")
             continue
         values = {
             "move_tag": name, "required_direction": direction, "required_button_mask": buttons,
@@ -82,8 +94,10 @@ def build():
             raise RuntimeError(f"Unable to save {name}.")
 
     moveset, created = asset("DA_Moveset_TestFighter", unreal.FighterMovesetDataAsset)
-    if created:
-        moveset.set_editor_property("moves", [move for move, _ in moves])
+    existing = [] if created else list(moveset.get_editor_property("moves"))
+    all_moves = existing + [move for move, _ in moves if move not in existing]
+    if all_moves != existing:
+        moveset.set_editor_property("moves", all_moves)
         if not assets.save_loaded_asset(moveset):
             raise RuntimeError("Unable to save the test moveset.")
     if not levels.load_level(LEVEL):
@@ -94,7 +108,7 @@ def build():
             match.set_editor_property(field, moveset)
     if not levels.save_current_level():
         raise RuntimeError(f"Could not save {LEVEL}.")
-    unreal.log("Test moveset and six moves are ready in L_CombatTest.")
+    unreal.log("Test moveset and authored moves are ready in L_CombatTest.")
 
 
 if __name__ == "__main__":

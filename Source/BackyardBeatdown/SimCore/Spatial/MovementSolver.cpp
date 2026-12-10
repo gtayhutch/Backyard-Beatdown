@@ -152,6 +152,10 @@ void FMovementSolver::StepMovement(FMatchStateSnapshot& State, const FFrameInput
     for (int32 Index = 0; Index < 2; ++Index)
     {
         FFighterSimState& Fighter = State.Fighters[Index];
+        if (Fighter.CurrentState == EFighterState::WallSplat)
+        {
+            continue;
+        }
         AdvanceMove(Fighter, Axes[Index], Config, Inputs.PlayerInput[Index]);
         Fighter.Velocity.SetXY(GetHorizontalVelocity(Fighter, Axes[Index], StartXY[1 - Index], Config));
         Fighter.Position.SetXY(StartXY[Index] + Fighter.Velocity.GetXY());

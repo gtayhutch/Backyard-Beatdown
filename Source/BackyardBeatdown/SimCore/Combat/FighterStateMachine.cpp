@@ -141,7 +141,7 @@ uint16 FFighterStateMachine::TickFighter(FFighterSimState& Fighter, const FBaked
     }
     if (Fighter.StunRemainingFrames > 0)
     {
-        if (--Fighter.StunRemainingFrames > 0)
+        if (--Fighter.StunRemainingFrames > 0 || Fighter.CurrentState == EFighterState::WallSplat)
         {
             return 0;
         }
