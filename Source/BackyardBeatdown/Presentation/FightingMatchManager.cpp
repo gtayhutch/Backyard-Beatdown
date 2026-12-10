@@ -260,6 +260,13 @@ void AFightingMatchManager::DrawInputDebug()
         FString::Printf(TEXT("P1 HP %d + %d gray   |   P2 HP %d + %d gray   |   P2 combo %d (%d damage)"),
             Fighter.Health, Fighter.RecoverableHealth, Opponent.Health, Opponent.RecoverableHealth,
             Opponent.ComboState.HitCount, Opponent.ComboState.TotalComboDamage));
+    if (Snapshot.ThrowLock.bActive)
+    {
+        const FThrowLockState& Lock = Snapshot.ThrowLock;
+        GEngine->AddOnScreenDebugMessage(Key + 6, 0.1f, FColor::Cyan,
+            FString::Printf(TEXT("Throw %d | frame %d | break through %d%s"), Lock.ThrowID, Lock.LockFrame,
+                Lock.EffectiveBreakWindow, Lock.bBreakFailed ? TEXT(" | failed attempt") : TEXT("")));
+    }
     GEngine->AddOnScreenDebugMessage(Key + 1, 0.1f, FColor::Green, FString::Printf(TEXT("P1 %d %s  |  History %s"),
         static_cast<int32>(Frame.NumpadDir), *ButtonsText(Frame.HeldButtons), *History));
     if (Snapshot.SimFrame == LastInputDebugFrame)

@@ -100,6 +100,29 @@ def build():
         moveset.set_editor_property("moves", all_moves)
         if not assets.save_loaded_asset(moveset):
             raise RuntimeError("Unable to save the test moveset.")
+    throws = [
+        ("T_Generic_13", 0, 5, unreal.ThrowCategory.GENERIC, unreal.ThrowBreakButton.ANY_GENERIC_1_OR2, 35, False, 0),
+        ("T_Command_12", 6, 3, unreal.ThrowCategory.COMMAND, unreal.ThrowBreakButton.BOTH_12, 42, True, 0),
+        ("T_Crouch_d13", 2, 5, unreal.ThrowCategory.CROUCH_THROW, unreal.ThrowBreakButton.LP_1, 30, False, 3),
+    ]
+    existing_throws = list(moveset.get_editor_property("throws"))
+    for name, direction, buttons, category, rule, damage, side_switch, orientation in throws:
+        throw, made = asset(name, unreal.ThrowDataAsset)
+        if made:
+            values = {
+                "required_direction": direction, "required_button_mask": buttons, "category": category,
+                "break_button": rule, "damage": damage, "side_switch_on_complete": side_switch,
+                "end_knockdown_orientation": orientation,
+            }
+            for key, value in values.items():
+                throw.set_editor_property(key, value)
+            if not assets.save_loaded_asset(throw):
+                raise RuntimeError(f"Unable to save {name}.")
+        if throw not in existing_throws:
+            existing_throws.append(throw)
+    moveset.set_editor_property("throws", existing_throws)
+    if not assets.save_loaded_asset(moveset):
+        raise RuntimeError("Unable to save the test throws.")
     if not levels.load_level(LEVEL):
         raise RuntimeError(f"Could not load {LEVEL}. Run BuildCombatTest.py first.")
     match = next(actor for actor in actors.get_all_level_actors() if isinstance(actor, unreal.FightingMatchManager))

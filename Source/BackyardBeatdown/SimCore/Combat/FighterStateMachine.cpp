@@ -19,6 +19,7 @@ namespace
     void ClearMove(FFighterSimState& Fighter)
     {
         Fighter.ActiveMoveID = -1;
+        Fighter.ActiveThrowID = -1;
         Fighter.QueuedStringMoveID = -1;
         Fighter.QueuedStringExecuteFrame = -1;
         Fighter.LandedHitIDMask = 0;

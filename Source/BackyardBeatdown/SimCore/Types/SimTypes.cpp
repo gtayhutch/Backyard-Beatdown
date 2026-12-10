@@ -1,6 +1,7 @@
 #include "SimTypes.h"
 #include "../Combat/FighterStateMachine.h"
 #include "../Combat/CombatCollisionSolver.h"
+#include "../Combat/ThrowSolver.h"
 
 namespace
 {
@@ -141,6 +142,16 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
                 const FFixedVec2& Forward = Axes[Index].ForwardAxis;
                 const FFixedVec2& CameraRight = CurrentSnapshot.CameraRightAxis;
                 Buffer.Push(Inputs.PlayerInput[Index], Forward, CameraRight);
+            }
+            for (int32 Index = 0; Index < 2; ++Index)
+            {
+                const FFixedVec2& Forward = Axes[Index].ForwardAxis;
+                const FFixedVec2& CameraRight = CurrentSnapshot.CameraRightAxis;
+                if (FThrowSolver::TryStart(CurrentSnapshot, Index, Movesets[Index], Axes[Index]))
+                {
+                    MovementInputs.PlayerInput[Index] = 0;
+                    continue;
+                }
                 MovementInputs.PlayerInput[Index] = ReadMovementInput(CurrentSnapshot.Fighters[Index],
                     FInputRingBuffer::IsOnLeftSide(Forward, CameraRight));
                 MovementInputs.PlayerInput[Index] = FFighterStateMachine::TickFighter(CurrentSnapshot.Fighters[Index],
@@ -186,6 +197,7 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
         FCombatAxisSolver::UpdateAxes(CurrentSnapshot, Axes);
         if (Inputs.bScreenRelative)
         {
+            FThrowSolver::Tick(CurrentSnapshot, Movesets, Stage, Axes, MovementConfig.PushRadius);
             FCombatCollisionSolver::ApplyAttackTracking(CurrentSnapshot, Movesets, Axes);
             FrameHits = FCombatCollisionSolver::EvaluateCombatHits(CurrentSnapshot, Movesets);
             ResolvedHits = FCombatResolutionSolver::ResolveHits(CurrentSnapshot, FrameHits, Movesets, Stage, Axes, MovementConfig.PushRadius);

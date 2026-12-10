@@ -2,6 +2,7 @@
 
 #include "Containers/Array.h"
 #include "MoveTypes.h"
+#include "ThrowTypes.h"
 #include "../Input/SimInputTypes.h"
 #include "../Math/FixedMath.h"
 #include "../Types/SimCollisionTypes.h"
@@ -67,11 +68,14 @@ struct FBakedMoveset
     const FBakedMove* GetMove(int32 MoveID) const;
     const FBakedStringBranch& GetBranch(int32 BranchIndex) const;
     int32 Num() const { return Moves.Num(); }
+    int32 NumThrows() const { return Throws.Num(); }
+    const FBakedThrow* GetThrow(int32 ThrowID) const { return Throws.IsValidIndex(ThrowID) ? &Throws[ThrowID] : nullptr; }
 
 private:
     friend bool BakeMoveset(const UFighterMovesetDataAsset* Source, FBakedMoveset& OutMoveset);
     TArray<FBakedMove> Moves;
     TArray<FBakedStringBranch> Branches;
+    TArray<FBakedThrow> Throws;
 };
 
 bool BakeMoveset(const UFighterMovesetDataAsset* Source, FBakedMoveset& OutMoveset);

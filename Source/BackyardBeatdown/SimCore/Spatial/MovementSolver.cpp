@@ -152,7 +152,7 @@ void FMovementSolver::StepMovement(FMatchStateSnapshot& State, const FFrameInput
     for (int32 Index = 0; Index < 2; ++Index)
     {
         FFighterSimState& Fighter = State.Fighters[Index];
-        if (Fighter.CurrentState == EFighterState::WallSplat)
+        if (Fighter.CurrentState == EFighterState::WallSplat || Fighter.CurrentState == EFighterState::ThrowLocked)
         {
             continue;
         }

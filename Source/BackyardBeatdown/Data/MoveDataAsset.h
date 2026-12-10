@@ -6,6 +6,7 @@
 #include "MoveDataAsset.generated.h"
 
 class UMoveDataAsset;
+class UThrowDataAsset;
 
 USTRUCT(BlueprintType)
 struct FHitboxAuthoring
@@ -181,4 +182,7 @@ class BACKYARDBEATDOWN_API UFighterMovesetDataAsset : public UPrimaryDataAsset
 public:
     UPROPERTY(EditAnywhere, Category="Moveset")
     TArray<TObjectPtr<UMoveDataAsset>> Moves;
+
+    UPROPERTY(EditAnywhere, Category="Moveset")
+    TArray<TObjectPtr<UThrowDataAsset>> Throws;
 };

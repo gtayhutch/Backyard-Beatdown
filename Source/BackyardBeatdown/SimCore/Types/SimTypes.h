@@ -49,6 +49,9 @@ struct FFighterSimState
     int32 RecoverableHealth = 0;
     FFixedVec2 HitPushVelocity{};
     FComboState ComboState{};
+    int32 ActiveThrowID = -1;
+    uint8 GroundOrientation = 0;
+    uint8 GroundReserved[3] = {};
 };
 
 struct FMatchStateSnapshot
@@ -61,6 +64,7 @@ struct FMatchStateSnapshot
     uint8 FloorBreakCount = 0;
     uint8 ActiveStageZone = 0;
     FFixedVec2 CameraRightAxis{FFixed32::FromInt(1), {}};
+    FThrowLockState ThrowLock{};
 };
 
 static_assert(std::is_trivially_copyable_v<FMatchStateSnapshot>);

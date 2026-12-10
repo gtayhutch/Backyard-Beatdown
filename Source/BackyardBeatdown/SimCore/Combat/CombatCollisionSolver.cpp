@@ -17,7 +17,7 @@ namespace
 
     bool IsVulnerable(const FFighterSimState& Defender, const FBakedMove* Defense, const FBakedMove& Attack)
     {
-        if (IsGrounded(Defender.CurrentState) && !Attack.bHitsGrounded)
+        if ((IsGrounded(Defender.CurrentState) && !Attack.bHitsGrounded) || Defender.CurrentState == EFighterState::ThrowLocked)
         {
             return false;
         }

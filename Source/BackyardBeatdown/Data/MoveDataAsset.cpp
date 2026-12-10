@@ -1,4 +1,5 @@
 #include "MoveDataAsset.h"
+#include "ThrowDataAsset.h"
 
 #include "../SimCore/Combat/BakedMoveset.h"
 
@@ -149,6 +150,21 @@ bool BakeMoveset(const UFighterMovesetDataAsset* Source, FBakedMoveset& OutMoves
     if (Ready.Num() != Candidate.Num())
     {
         return Reject(TEXT("String branches contain a cycle."), -1);
+    }
+    Candidate.Throws.Reserve(Source->Throws.Num());
+    TSet<const UThrowDataAsset*> UniqueThrows;
+    for (int32 Index = 0; Index < Source->Throws.Num(); ++Index)
+    {
+        const UThrowDataAsset* Throw = Source->Throws[Index];
+        if (!Throw || UniqueThrows.Contains(Throw))
+        {
+            return Reject(TEXT("Missing or duplicated throw asset."), Index);
+        }
+        if (!Throw->Bake(Index, Candidate.Throws.AddDefaulted_GetRef()))
+        {
+            return false;
+        }
+        UniqueThrows.Add(Throw);
     }
     OutMoveset = MoveTemp(Candidate);
     return true;
