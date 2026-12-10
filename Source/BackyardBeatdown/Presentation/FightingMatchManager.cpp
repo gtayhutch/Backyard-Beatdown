@@ -1,0 +1,134 @@
+#include "FightingMatchManager.h"
+
+#include "Math/UnrealMathUtility.h"
+#include "Templates/UnrealTemplate.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogFightingSimulation, Log, All);
+
+namespace
+{
+    FFrameInputPair MakeTestInputs(int32 Frame)
+    {
+        return {{static_cast<uint16>((Frame / 7) & 1), static_cast<uint16>((Frame / 11 + 1) & 1)}};
+    }
+
+    bool CheckFixedMath()
+    {
+        const FFixed32 One = FFixed32::FromInt(1);
+        const FFixed32 Zero{};
+        const FFixed32 Large = FFixed32::FromInt(50000);
+        constexpr int32 MinRaw = std::numeric_limits<int32>::min();
+        constexpr int32 MaxRaw = std::numeric_limits<int32>::max();
+        const FFixed32 AngleError = FFixed32::Abs(FFixedTrig::Atan2(One, One) - FFixed32::FromInt(45));
+        const FFixedVec2 East{One, Zero};
+        const FFixedVec2 North{Zero, One};
+        const FFixedVec2 Small{FFixed32::FromRaw(1), FFixed32::FromRaw(1)};
+        const FFixedVec3 LargeVector{FFixed32::FromRaw(MinRaw), FFixed32::FromRaw(MinRaw), FFixed32::FromRaw(MinRaw)};
+        const FFixedVec3 Normal = LargeVector.GetNormalizedSafe();
+        return FFixed32::Sqrt(FFixed32::FromInt(2)).GetRawValue() == 1414 &&
+            FFixedTrig::Sin(FFixed32::FromInt(90)) == One &&
+            FFixedTrig::Cos(FFixed32::FromInt(180)) == -One &&
+            FFixedTrig::Atan2(Zero, -One) == FFixed32::FromInt(-180) &&
+            AngleError.GetRawValue() <= 100 &&
+            (Large * Large).GetRawValue() == MaxRaw &&
+            (Large * -Large).GetRawValue() == MinRaw &&
+            One / Zero == Zero &&
+            East.RotateByDegrees(FFixed32::FromInt(90)) == North &&
+            East.Cross2D(North) == One &&
+            Small.GetNormalizedSafe() == FFixedVec2{FFixed32::FromRaw(707), FFixed32::FromRaw(707)} &&
+            LargeVector.LengthSquared64() == std::numeric_limits<int64>::max() &&
+            Normal.X.GetRawValue() == -577 && Normal.X == Normal.Y && Normal.Y == Normal.Z;
+    }
+}
+
+AFightingMatchManager::AFightingMatchManager()
+{
+    PrimaryActorTick.bCanEverTick = true;
+    Simulation.SaveState(PreviousSnapshot);
+}
+
+void AFightingMatchManager::BeginPlay()
+{
+    Super::BeginPlay();
+    if (bRunStartupSelfTest)
+    {
+        RunSystem01DeterminismTest();
+    }
+}
+
+void AFightingMatchManager::Tick(float DeltaTime)
+{
+    Super::Tick(DeltaTime);
+    constexpr double MaxFrameTime = 6 * kFixedDeltaSeconds;
+    Accumulator += FMath::Clamp(static_cast<double>(DeltaTime), 0.0, MaxFrameTime);
+    while (Accumulator >= kFixedDeltaSeconds)
+    {
+        StepSimulation(CurrentInputs, false);
+        Accumulator -= kFixedDeltaSeconds;
+    }
+    RenderAlpha = static_cast<float>(Accumulator / kFixedDeltaSeconds);
+}
+
+void AFightingMatchManager::StepSimulation(const FFrameInputPair& Inputs, bool bIsResimulating)
+{
+    Simulation.SaveState(PreviousSnapshot);
+    Simulation.StepSimulation(Inputs, bIsResimulating, bTestMotion);
+}
+
+void AFightingMatchManager::SaveState(FMatchStateSnapshot& OutSnapshot) const
+{
+    Simulation.SaveState(OutSnapshot);
+}
+
+void AFightingMatchManager::LoadState(const FMatchStateSnapshot& InSnapshot)
+{
+    Simulation.LoadState(InSnapshot);
+    PreviousSnapshot = InSnapshot;
+    Accumulator = 0;
+    RenderAlpha = 0;
+}
+
+bool AFightingMatchManager::RunSystem01DeterminismTest()
+{
+    const TGuardValue<FFightingSimulation> RestoreSimulation(Simulation, FFightingSimulation{});
+    const TGuardValue<FMatchStateSnapshot> RestorePrevious(PreviousSnapshot, GetCurrentSnapshot());
+    const TGuardValue<double> RestoreAccumulator(Accumulator, 0.0);
+    const TGuardValue<float> RestoreAlpha(RenderAlpha, 0.0f);
+    const TGuardValue<bool> RestoreMotion(bTestMotion, true);
+
+    for (int32 Frame = 1; Frame <= 300; ++Frame)
+    {
+        StepSimulation(MakeTestInputs(Frame), false);
+    }
+    FMatchStateSnapshot At300{};
+    SaveState(At300);
+    const uint32 Hash300 = ComputeSnapshotChecksum(At300);
+    for (int32 Frame = 301; Frame <= 600; ++Frame)
+    {
+        StepSimulation(MakeTestInputs(Frame), false);
+    }
+    FMatchStateSnapshot At600{};
+    SaveState(At600);
+    const uint32 Hash600 = ComputeSnapshotChecksum(At600);
+
+    LoadState(At300);
+    const bool bRestored = ComputeSnapshotChecksum(GetCurrentSnapshot()) == Hash300;
+    for (int32 Frame = 301; Frame <= 600; ++Frame)
+    {
+        StepSimulation(MakeTestInputs(Frame), true);
+    }
+    const uint32 ReplayHash = ComputeSnapshotChecksum(GetCurrentSnapshot());
+    const bool bMathPassed = CheckFixedMath();
+    const bool bAdvanced = At300.SimFrame == 300 && At600.SimFrame == 600 &&
+        At600.MatchTimerFrames == 3000 && At300.Fighters[0].Position != At600.Fighters[0].Position;
+    if (!bMathPassed || !bRestored || !bAdvanced || ReplayHash != Hash600 ||
+        FMemory::Memcmp(&At600, &GetCurrentSnapshot(), sizeof(At600)) != 0)
+    {
+        UE_LOG(LogFightingSimulation, Error, TEXT("[FAIL] System 01 Determinism Test. Math=%d Restore=%d Advance=%d Expected=0x%08X Replay=0x%08X"),
+            bMathPassed, bRestored, bAdvanced, Hash600, ReplayHash);
+        return false;
+    }
+    UE_LOG(LogFightingSimulation, Display, TEXT("[PASS] System 01 Determinism Test: Hash 0x%08X matched identically after LoadState + 300-frame resimulation."),
+        Hash600);
+    return true;
+}

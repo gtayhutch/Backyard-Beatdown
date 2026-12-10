@@ -10,5 +10,9 @@ public class BackyardBeatdown : ModuleRules
             "AIModule", "Core", "CoreUObject", "DeveloperSettings", "Engine", "EngineSettings", "InputCore",
             "Networking", "Slate", "SlateCore"
         });
+        if (Target.bBuildEditor)
+        {
+            PrivateDependencyModuleNames.Add("UnrealEd");
+        }
     }
 }

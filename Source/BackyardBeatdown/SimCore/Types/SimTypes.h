@@ -1,0 +1,52 @@
+#pragma once
+
+#include "../Math/FixedMath.h"
+
+#include <type_traits>
+
+inline constexpr int32 kSimTickRate = 60;
+
+struct FFrameInputPair
+{
+    uint16 PlayerInput[2] = {};
+};
+
+struct FFighterSimState
+{
+    FFixedVec3 Position{};
+    FFixedVec3 Velocity{};
+    FFixed32 FacingYaw{};
+    int32 Health = 180;
+    int32 MaxHealth = 180;
+    uint8 CurrentState = 0;
+    uint8 Reserved[3] = {};
+    int32 StateFrame = 0;
+};
+
+struct FMatchStateSnapshot
+{
+    int32 SimFrame = 0;
+    int32 MatchTimerFrames = 60 * kSimTickRate;
+    FFighterSimState Fighters[2] = {};
+    FSimRng RngState{};
+};
+
+static_assert(std::is_trivially_copyable_v<FMatchStateSnapshot>);
+static_assert(std::has_unique_object_representations_v<FMatchStateSnapshot>,
+    "Snapshot hashing requires a layout without padding.");
+
+BACKYARDBEATDOWN_API uint32 ComputeSnapshotChecksum(const FMatchStateSnapshot& Snapshot);
+
+class BACKYARDBEATDOWN_API FFightingSimulation
+{
+public:
+    FFightingSimulation();
+
+    void StepSimulation(const FFrameInputPair& Inputs, bool bIsResimulating, bool bTestMotion = false);
+    void SaveState(FMatchStateSnapshot& OutSnapshot) const;
+    void LoadState(const FMatchStateSnapshot& InSnapshot);
+    const FMatchStateSnapshot& GetCurrentSnapshot() const { return CurrentSnapshot; }
+
+private:
+    FMatchStateSnapshot CurrentSnapshot{};
+};
