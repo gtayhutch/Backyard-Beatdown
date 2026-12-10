@@ -31,6 +31,8 @@ def build():
     editor = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
     editor.get_editor_world().get_world_settings().set_editor_property("default_game_mode", unreal.CombatTestGameMode)
     match = next(actor for actor in actors.get_all_level_actors() if isinstance(actor, unreal.FightingMatchManager))
+    match.set_editor_property("enable_match_flow", True)
+    match.set_editor_property("draw_spatial_debug", False)
     feedback = match.get_editor_property("feedback")
     feedback.set_editor_property("draw_debug_feedback", True)
     impact = load("/Game/Audio/Combat/SW_Impact")
@@ -153,6 +155,7 @@ def build():
 
     heavy = moveset.get_editor_property("moves")[7]
     heavy.set_editor_property("anim_sequence", advancing)
+    heavy.set_editor_property("is_heat_engager", True)
     heavy.set_editor_property("root_motion_yaw_offset", 0.0)
     if not unreal.FighterAnimBaker.bake_move_root_motion(heavy):
         raise RuntimeError("Unable to bake the advancing attack.")

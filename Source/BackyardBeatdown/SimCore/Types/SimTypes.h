@@ -6,6 +6,7 @@
 #include "../Combat/FighterStateTypes.h"
 #include "../Combat/ComboEngine.h"
 #include "../Combat/CombatResolutionSolver.h"
+#include "../Combat/MatchFlowSolver.h"
 
 #include <type_traits>
 
@@ -60,6 +61,20 @@ struct FFighterSimState
     int32 ConsecutiveOTGHits = 0;
     int32 HitstopFrames = 0;
     FFixedVec2 WakeupVelocity{};
+    int32 HeatFramesRemaining = 0;
+    int32 HeatDurationFrames = 0;
+    bool bInRage = false;
+    bool bCanUseRageArt = false;
+    bool bRageArtUsedThisRound = false;
+    bool bInHeat = false;
+    bool bHeatUsedThisRound = false;
+    bool bUsingRageArt = false;
+    uint8 HeatDashFrames = 0;
+    bool bHeatChordHeld = false;
+    bool bHeatChordConsumed = false;
+    bool bSuppressNeutralGuard = false;
+    uint8 ResourceReserved[2]{};
+    int32 TrainingRecoveryFrames = 0;
 };
 
 struct FMatchStateSnapshot
@@ -74,6 +89,7 @@ struct FMatchStateSnapshot
     FFixedVec2 CameraRightAxis{FFixed32::FromInt(1), {}};
     FThrowLockState ThrowLock{};
     int32 GlobalHitstopFrames = 0;
+    FMatchFlowState MatchFlow{};
 };
 
 static_assert(std::is_trivially_copyable_v<FMatchStateSnapshot>);
@@ -89,6 +105,9 @@ public:
 
     void InitializeStage(const FBakedStage& InStage);
     void InitializeMoveset(int32 FighterIndex, FBakedMoveset InMoveset);
+    void EnableMatchFlow(bool bTraining = false);
+    void SetRoundTimer(int32 Frames);
+    void SetTrainingNeutralGuard(bool bAllowed) { CurrentSnapshot.Fighters[1].bSuppressNeutralGuard = !bAllowed; }
     void StepSimulation(const FFrameInputPair& Inputs, bool bIsResimulating, bool bTestMotion = false);
     void SaveState(FMatchStateSnapshot& OutSnapshot) const;
     void LoadState(const FMatchStateSnapshot& InSnapshot);

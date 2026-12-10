@@ -2,10 +2,13 @@
 
 #include "FighterInputBridge.h"
 #include "FighterFeedbackComponent.h"
+#include "SimDebugRenderer.h"
 #include "../Data/MoveDataAsset.h"
 #include "../SimCore/Combat/CombatCollisionSolver.h"
 #include "../Data/StageDataAsset.h"
-#include "DrawDebugHelpers.h"
+#include "../UI/CombatHUDWidget.h"
+#include "../UI/TrainingModeManager.h"
+#include "../UI/TrainingOverlayWidget.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -13,6 +16,9 @@
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Math/UnrealMathUtility.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Templates/UnrealTemplate.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogFightingSimulation, Log, All);
@@ -40,6 +46,75 @@ namespace
                     Match->StepPausedFrame();
                 }
             }
+        }));
+    FAutoConsoleCommandWithWorldAndArgs SetTimer(TEXT("Sim.SetTimer"), TEXT("Set the round timer in seconds."),
+        FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+        {
+            int32 Seconds = 0;
+            if (World && Args.Num() == 1 && LexTryParseString(Seconds, *Args[0]))
+            {
+                for (TActorIterator<AFightingMatchManager> Match(World); Match; ++Match)
+                {
+                    Match->SetRoundTimer(FMath::Clamp(Seconds, 0, 60) * kSimTickRate);
+                }
+            }
+        }));
+    template<class Callback>
+    void ForEveryMatch(UWorld* World, Callback Apply)
+    {
+        if (World)
+        {
+            for (TActorIterator<AFightingMatchManager> Match(World); Match; ++Match)
+            {
+                if (!Match->IsRollbackPeer())
+                {
+                    Apply(**Match);
+                }
+            }
+        }
+    }
+
+    FAutoConsoleCommandWithWorldAndArgs DebugBoxes(TEXT("Sim.DebugBoxes"), TEXT("Set combat wireframes to 0 or 1."),
+        FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+        {
+            if (Args.Num() == 1)
+            {
+                ForEveryMatch(World, [&Args](AFightingMatchManager& Match) { Match.SetDebugBoxes(Args[0] == TEXT("1")); });
+            }
+        }));
+    FAutoConsoleCommandWithWorldAndArgs Training(TEXT("Sim.Training"), TEXT("Set training mode to 0 or 1."),
+        FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+        {
+            if (Args.Num() == 1)
+            {
+                ForEveryMatch(World, [&Args](AFightingMatchManager& Match) { Match.SetTrainingMode(Args[0] == TEXT("1")); });
+            }
+        }));
+    FAutoConsoleCommandWithWorldAndArgs DummyMode(TEXT("Sim.Dummy"), TEXT("Set dummy: 0 Stand, 1 Crouch, 2 GuardAll, 3 GuardAfterFirstHit, 4/5 Sidestep, 6/7 Tech Roll."),
+        FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+        {
+            int32 Mode = -1;
+            if (Args.Num() == 1 && LexTryParseString(Mode, *Args[0]) && Mode >= 0 &&
+                Mode <= static_cast<int32>(EDummyBehavior::WakeupTechRollRight))
+            {
+                ForEveryMatch(World, [Mode](AFightingMatchManager& Match) { Match.GetTrainingMode()->SetDummyBehavior(static_cast<EDummyBehavior>(Mode)); });
+            }
+        }));
+    FAutoConsoleCommandWithWorldAndArgs NetStats(TEXT("Sim.NetStats"), TEXT("Set the loopback network overlay to 0 or 1."),
+        FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+        {
+            if (Args.Num() == 1)
+            {
+                ForEveryMatch(World, [&Args](AFightingMatchManager& Match) { Match.SetNetworkStats(Args[0] == TEXT("1")); });
+            }
+        }));
+    FAutoConsoleCommandWithWorld RollbackStress(TEXT("Sim.RunRollbackStressTest"), TEXT("Verify 3000 confirmed frames across two simulated network peers."),
+        FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+        {
+            ForEveryMatch(World, [](AFightingMatchManager& Match)
+            {
+                FRollbackPlaytest::RunStressTest(Match, 3000);
+            });
         }));
     FFrameInputPair MakeTestInputs(int32 Frame)
     {
@@ -74,15 +149,6 @@ namespace
             Normal.X.GetRawValue() == -577 && Normal.X == Normal.Y && Normal.Y == Normal.Z;
     }
 
-    const TCHAR* WallImpactName(EWallImpactType Impact)
-    {
-        switch (Impact)
-        {
-        case EWallImpactType::FlushWallSplat: return TEXT("FlushWallSplat");
-        case EWallImpactType::ObliqueWallSlide: return TEXT("ObliqueWallSlide");
-        default: return TEXT("None");
-        }
-    }
 }
 
 AFightingMatchManager::AFightingMatchManager()
@@ -90,6 +156,8 @@ AFightingMatchManager::AFightingMatchManager()
     PrimaryActorTick.bCanEverTick = true;
     InputBridge = CreateDefaultSubobject<UFighterInputBridge>(TEXT("FighterInputBridge"));
     Feedback = CreateDefaultSubobject<UFighterFeedbackComponent>(TEXT("FighterFeedback"));
+    TrainingMode = CreateDefaultSubobject<UTrainingModeManager>(TEXT("TrainingMode"));
+    DebugRenderer = CreateDefaultSubobject<USimDebugRenderer>(TEXT("SimDebugRenderer"));
     Simulation.SaveState(PreviousSnapshot);
 }
 
@@ -118,6 +186,39 @@ void AFightingMatchManager::BeginPlay()
     {
         RunSystem01DeterminismTest();
     }
+    bIsTrainingMode |= bEnableMatchFlow && FParse::Param(FCommandLine::Get(), TEXT("BackyardTraining"));
+    if (bEnableMatchFlow || bIsTrainingMode)
+    {
+        Simulation.EnableMatchFlow(bIsTrainingMode);
+        Simulation.SaveState(PreviousSnapshot);
+    }
+    if (bIsRollbackPeer)
+    {
+        SetActorTickEnabled(false);
+    }
+    else if (bEnableMatchFlow && !bIsTrainingMode && FParse::Param(FCommandLine::Get(), TEXT("BackyardRollback")))
+    {
+        StartRollbackPlaytest();
+        bShowNetworkStats = true;
+    }
+}
+
+void AFightingMatchManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    RollbackPlaytest.Reset();
+    if (RollbackPeer.IsValid() && EndPlayReason == EEndPlayReason::Destroyed)
+    {
+        RollbackPeer->Destroy();
+    }
+    if (CombatHUD)
+    {
+        CombatHUD->RemoveFromParent();
+    }
+    if (TrainingOverlay)
+    {
+        TrainingOverlay->RemoveFromParent();
+    }
+    Super::EndPlay(EndPlayReason);
 }
 
 void AFightingMatchManager::Tick(float DeltaTime)
@@ -128,21 +229,69 @@ void AFightingMatchManager::Tick(float DeltaTime)
         ReadDebugKeyboard();
     }
     constexpr double MaxFrameTime = 6 * kFixedDeltaSeconds;
-    const float PresentationRate = Feedback->ConsumeSimulationRate(DeltaTime);
+    const float PresentationRate = IsRollbackActive() ? 1.0f : Feedback->ConsumeSimulationRate(DeltaTime);
     Accumulator += bSimulationPaused ? 0.0 : FMath::Clamp(static_cast<double>(DeltaTime), 0.0, MaxFrameTime) * PresentationRate;
     while (Accumulator >= kFixedDeltaSeconds)
     {
-        StepSimulation(CurrentInputs, false);
+        StepLocalFrame(CurrentInputs);
         Accumulator -= kFixedDeltaSeconds;
     }
     RenderAlpha = bSimulationPaused ? 1.0f : static_cast<float>(Accumulator / kFixedDeltaSeconds);
     FlushCombatFeedback();
+    UpdateWidgets();
+    if (bShowNetworkStats && RollbackPlaytest && GEngine)
+    {
+        const FString Status = RollbackPlaytest->GetNetworkStats();
+        GEngine->AddOnScreenDebugMessage(uint64{GetUniqueID()} << 5, 0.15f,
+            Status.EndsWith(TEXT("DESYNC")) ? FColor::Red : Status.EndsWith(TEXT("SYNCED")) ? FColor::Green : FColor::White, Status);
+    }
     if (bDrawSpatialDebug)
     {
-        DrawSpatialDebug();
-        DrawStageDebug();
-        DrawInputDebug();
-        DrawCombatDebug();
+        DebugRenderer->Draw(*this);
+        if (!bIsTrainingMode)
+        {
+            DrawInputDebug();
+        }
+    }
+}
+
+void AFightingMatchManager::UpdateWidgets()
+{
+    if (!GetCurrentSnapshot().MatchFlow.bEnabled || !FApp::CanEverRender())
+    {
+        return;
+    }
+    APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+    if (!Controller || !Controller->GetLocalPlayer())
+    {
+        return;
+    }
+    if (!CombatHUD)
+    {
+        CombatHUD = CreateWidget<UCombatHUDWidget>(Controller, CombatHUDClass ? CombatHUDClass.Get() : UCombatHUDWidget::StaticClass());
+        if (CombatHUD)
+        {
+            CombatHUD->SetVisibility(ESlateVisibility::HitTestInvisible);
+            CombatHUD->AddToViewport();
+        }
+    }
+    if (CombatHUD)
+    {
+        CombatHUD->UpdateFromViewModel(FHUDViewModel::FromSnapshot(GetCurrentSnapshot()));
+    }
+    if (bIsTrainingMode && !TrainingOverlay)
+    {
+        TrainingOverlay = CreateWidget<UTrainingOverlayWidget>(Controller,
+            TrainingOverlayClass ? TrainingOverlayClass.Get() : UTrainingOverlayWidget::StaticClass());
+        if (TrainingOverlay)
+        {
+            TrainingOverlay->SetVisibility(ESlateVisibility::HitTestInvisible);
+            TrainingOverlay->AddToViewport(1);
+        }
+    }
+    if (TrainingOverlay)
+    {
+        TrainingOverlay->SetTrainingStatus(TrainingMode->GetStatus());
     }
 }
 
@@ -160,6 +309,24 @@ void AFightingMatchManager::ReadDebugKeyboard()
     if (bEnableFighterInput && InputBridge->Install(*Controller))
     {
         CurrentInputs = InputBridge->ReadInput();
+        if (bEnableMatchFlow || bIsTrainingMode)
+        {
+            CurrentInputs.PlayerInput[0] |= Controller->IsInputKeyDown(EKeys::L) ? InputBit(EInputBit::Rage) : 0;
+            CurrentInputs.PlayerInput[1] |= Controller->IsInputKeyDown(EKeys::NumPadThree) ? InputBit(EInputBit::Rage) : 0;
+            if (GetCurrentSnapshot().MatchFlow.Phase == EMatchPhase::MatchOver && Controller->WasInputKeyJustPressed(EKeys::Enter))
+            {
+                if (RollbackPeer.IsValid())
+                {
+                    RollbackPlaytest.Reset();
+                    RollbackPeer->Destroy();
+                    StartRollbackPlaytest();
+                }
+                else
+                {
+                    RestartMatch();
+                }
+            }
+        }
     }
     else
     {
@@ -169,6 +336,19 @@ void AFightingMatchManager::ReadDebugKeyboard()
             ReadKey(EKeys::E, EMovementInput::Right) | ReadKey(EKeys::LeftShift, EMovementInput::DashForward) |
             ReadKey(EKeys::LeftAlt, EMovementInput::Backdash) | ReadKey(EKeys::C, EMovementInput::Crouch) |
             ReadKey(EKeys::SpaceBar, EMovementInput::Jump);
+    }
+
+    if (Controller->WasInputKeyJustPressed(EKeys::F1))
+    {
+        SetDebugBoxes(!bDrawSpatialDebug);
+    }
+    if (bIsTrainingMode)
+    {
+        TrainingMode->ReadControls(*Controller);
+    }
+    if (IsRollbackActive())
+    {
+        return;
     }
 
     constexpr uint8 Save = 1 << 0;
@@ -200,40 +380,6 @@ void AFightingMatchManager::ReadDebugKeyboard()
         SaveState(Swapped);
         Swap(Swapped.Fighters[0].Position, Swapped.Fighters[1].Position);
         LoadState(Swapped);
-    }
-}
-
-void AFightingMatchManager::DrawCombatDebug() const
-{
-    const auto Draw = [this](const FSimCapsule& Capsule, FColor Color)
-    {
-        const FVector Start = Capsule.Start.ToFVector();
-        const FVector End = Capsule.End.ToFVector();
-        const FVector Delta = End - Start;
-        const float Radius = Capsule.Radius.ToFloat();
-        const FQuat Rotation = Delta.IsNearlyZero() ? FQuat::Identity :
-            FQuat::FindBetweenNormals(FVector::UpVector, Delta.GetSafeNormal());
-        DrawDebugCapsule(GetWorld(), (Start + End) * 0.5, static_cast<float>(Delta.Size() * 0.5) + Radius,
-            Radius, Rotation, Color, false, -1.0f, 0, 1.8f);
-    };
-    for (int32 Index = 0; Index < 2; ++Index)
-    {
-        const FFighterSimState& Fighter = GetCurrentSnapshot().Fighters[Index];
-        const FHurtboxProfile Hurt = FCombatCollisionSolver::GetHurtboxes(Fighter);
-        for (int32 Volume = 0; Volume < Hurt.Count; ++Volume)
-        {
-            Draw(Hurt.Capsules[Volume], FColor::Green);
-        }
-        if (const FBakedMove* Move = GetBakedMoveset(Index).GetMove(Fighter.ActiveMoveID))
-        {
-            for (const FHitboxDef& Hitbox : Move->Hitboxes)
-            {
-                if (Fighter.StateFrame >= Hitbox.ActiveStartFrame && Fighter.StateFrame <= Hitbox.ActiveEndFrame)
-                {
-                    Draw(FCombatCollisionSolver::ToWorld(Hitbox.LocalCapsule, Fighter), FColor::Red);
-                }
-            }
-        }
     }
 }
 
@@ -333,89 +479,37 @@ void AFightingMatchManager::DrawInputDebug()
     }
 }
 
-void AFightingMatchManager::DrawSpatialDebug() const
-{
-    const FMatchStateSnapshot& Snapshot = GetCurrentSnapshot();
-    const FMovementConfig& Config = Simulation.GetMovementConfig();
-    for (int32 Index = 0; Index < 2; ++Index)
-    {
-        const FFighterSimState& Fighter = Snapshot.Fighters[Index];
-        const FCombatAxisFrame Axis = FCombatAxisSolver::BuildAxis(Fighter.Position.GetXY(),
-            Snapshot.Fighters[1 - Index].Position.GetXY(), Fighter.SavedForwardAxis);
-        const FVector Base = Fighter.Position.ToFVector();
-        const FVector Top = Base + FVector(0.0, 0.0, Config.PushHeight.ToFloat());
-        DrawDebugCylinder(GetWorld(), Base, Top, Config.PushRadius.ToFloat(), 20, FColor::Yellow, false, -1.0f, 0, 1.5f);
-        const FVector Facing = FRotator(0.0, Fighter.FacingYaw.ToFloat(), 0.0).Vector();
-        const FVector Forward(Axis.ForwardAxis.X.ToFloat(), Axis.ForwardAxis.Y.ToFloat(), 0.0);
-        const FVector Right(Axis.RightAxis.X.ToFloat(), Axis.RightAxis.Y.ToFloat(), 0.0);
-        const FVector Center = (Base + Top) * 0.5;
-        DrawDebugDirectionalArrow(GetWorld(), Top, Top + Facing * 80.0, 12.0f, FColor::Blue, false, -1.0f, 0, 2.0f);
-        DrawDebugDirectionalArrow(GetWorld(), Center, Center + Forward * 80.0, 12.0f, FColor::Green, false, -1.0f, 0, 2.0f);
-        DrawDebugDirectionalArrow(GetWorld(), Center, Center + Right * 65.0, 12.0f, FColor::Red, false, -1.0f, 0, 2.0f);
-    }
-}
-
-void AFightingMatchManager::DrawStageDebug() const
-{
-    const FBakedStage& Stage = GetBakedStage();
-    if (Stage.bIsInfiniteStage)
-    {
-        return;
-    }
-    const FMatchStateSnapshot& State = GetCurrentSnapshot();
-    const double FloorZ = Stage.FloorZ.ToFloat();
-    const FVector Height(0.0, 0.0, 250.0);
-    for (int32 Index = 0; Index < Stage.WallCount; ++Index)
-    {
-        const FBakedWallSegment& Wall = Stage.Walls[Index];
-        const bool bBroken = (State.BrokenWallMask & (1u << Index)) != 0;
-        const FColor Color = bBroken ? FColor::Orange : FColor::Cyan;
-        const FVector Start(Wall.Start.X.ToFloat(), Wall.Start.Y.ToFloat(), FloorZ);
-        const FVector End(Wall.End.X.ToFloat(), Wall.End.Y.ToFloat(), FloorZ);
-        const FVector Mid = (Start + End + Height) * 0.5;
-        const FVector Normal(Wall.InwardNormal.X.ToFloat(), Wall.InwardNormal.Y.ToFloat(), 0.0);
-        DrawDebugLine(GetWorld(), Start, End, Color, false, -1.0f, 0, 2.0f);
-        DrawDebugLine(GetWorld(), Start + Height, End + Height, Color, false, -1.0f, 0, 2.0f);
-        DrawDebugLine(GetWorld(), Start, Start + Height, Color, false, -1.0f, 0, 2.0f);
-        DrawDebugDirectionalArrow(GetWorld(), Mid, Mid + Normal * 65.0, 12.0f, FColor::White, false, -1.0f, 0, 2.0f);
-    }
-
-    if (GEngine)
-    {
-        const uint64 MessageKey = GetUniqueID();
-        const FFighterSimState& Fighter = State.Fighters[0];
-        const FFixedVec2 Position = Fighter.Position.GetXY();
-        const FFixedVec2 Facing{FFixedTrig::Cos(Fighter.FacingYaw), FFixedTrig::Sin(Fighter.FacingYaw)};
-        const auto Query = [&Stage, &State, &Position, this](const FFixedVec2& Direction)
-        {
-            return FStageCollisionSolver::QueryWallProximity(Stage, Position, Direction,
-                Simulation.GetMovementConfig().PushRadius, State.BrokenWallMask);
-        };
-        const FWallProximityResult Wall = Query(Facing);
-        if (!Wall.bNearWall)
-        {
-            GEngine->AddOnScreenDebugMessage(MessageKey, 0.1f, FColor::White,
-                TEXT("Approach a wall to inspect impact angles.  R Save  |  B Break wall 0  |  T Restore"));
-            return;
-        }
-        const FFixedVec2 IntoWall = -Wall.WallInwardNormal;
-        const EWallImpactType Flush = Query(IntoWall).ImpactType;
-        const EWallImpactType Glance = Query(IntoWall.RotateByDegrees(FFixed32::FromInt(60))).ImpactType;
-        const EWallImpactType Away = Query(-IntoWall).ImpactType;
-        GEngine->AddOnScreenDebugMessage(MessageKey, 0.1f, FColor::White, FString::Printf(
-            TEXT("Wall %d / %.1f cm | Facing: %s | Head-on: %s | 60 degrees: %s | Away: %s"),
-            Wall.SegmentIndex, Wall.DistanceToWall.ToFloat(), WallImpactName(Wall.ImpactType),
-            WallImpactName(Flush), WallImpactName(Glance), WallImpactName(Away)));
-    }
-}
-
 void AFightingMatchManager::StepSimulation(const FFrameInputPair& Inputs, bool bIsResimulating)
 {
     Simulation.SaveState(PreviousSnapshot);
     Simulation.StepSimulation(Inputs, bIsResimulating, bTestMotion);
-    if (!bTestMotion)
+    if (RollbackPlaytest && !bTestMotion)
+    {
+        RollbackPlaytest->CaptureFeedback(*this, PreviousSnapshot);
+    }
+    else if (!bTestMotion && !bIsRollbackPeer)
     {
         PresentationBus.RecordFrame(*this, PreviousSnapshot, bIsResimulating);
+    }
+    if (!bIsResimulating && CombatHUD)
+    {
+        for (int32 Side = 0; Side < 2; ++Side)
+        {
+            if (GetCurrentSnapshot().Fighters[Side].bInRage && !PreviousSnapshot.Fighters[Side].bInRage)
+            {
+                CombatHUD->ShowCalloutBanner(Side, FText::FromString(TEXT("RAGE")));
+            }
+        }
+        const FResolvedFrameHits& Hits = GetResolvedHits();
+        for (int32 Index = 0; Index < Hits.Count; ++Index)
+        {
+            const FResolvedHitResult& Hit = Hits.Hits[Index];
+            if (Hit.bWallSplat || Hit.Outcome == EHitOutcome::CounterHit)
+            {
+                CombatHUD->ShowCalloutBanner(Hit.Hit.AttackerIndex,
+                    FText::FromString(Hit.bWallSplat ? TEXT("WALL SPLAT") : TEXT("COUNTER HIT")));
+            }
+        }
     }
     if (bDrawSpatialDebug && !bIsResimulating && GEngine)
     {
@@ -436,6 +530,82 @@ void AFightingMatchManager::StepSimulation(const FFrameInputPair& Inputs, bool b
     }
 }
 
+void AFightingMatchManager::RestartMatch()
+{
+    Simulation.EnableMatchFlow(bIsTrainingMode);
+    FMatchStateSnapshot Reset;
+    Simulation.SaveState(Reset);
+    ++VisualResetSerial;
+    PreviousSnapshot = Reset;
+    PresentationBus.Reset();
+    Feedback->ResetPresentation();
+}
+
+void AFightingMatchManager::SetTrainingMode(bool bEnabled)
+{
+    if (IsRollbackActive())
+    {
+        return;
+    }
+    bIsTrainingMode = bEnabled;
+    if (!bEnabled && TrainingOverlay)
+    {
+        TrainingOverlay->RemoveFromParent();
+        TrainingOverlay = nullptr;
+    }
+    RestartMatch();
+    if (bEnabled)
+    {
+        TrainingMode->ResetPositions(0);
+    }
+}
+
+void AFightingMatchManager::StepLocalFrame(const FFrameInputPair& Inputs)
+{
+    if (RollbackPlaytest)
+    {
+        RollbackPlaytest->Tick(Inputs);
+        return;
+    }
+    if (!bIsTrainingMode)
+    {
+        StepSimulation(Inputs, false);
+        return;
+    }
+    const bool bNeutralGuard = TrainingMode->AllowsNeutralGuard();
+    const FFrameInputPair Routed = TrainingMode->RouteInputs(Inputs);
+    Simulation.SetTrainingNeutralGuard(bNeutralGuard || TrainingMode->AllowsNeutralGuard());
+    StepSimulation(Routed, false);
+    TrainingMode->ObserveFrame(GetResolvedHits());
+    if (TrainingOverlay)
+    {
+        TrainingOverlay->CaptureFrame(GetCurrentSnapshot(), GetResolvedHits(), GetBakedMoveset(0), GetBakedMoveset(1));
+    }
+}
+
+bool AFightingMatchManager::StartRollbackPlaytest()
+{
+    if (bIsTrainingMode || bIsRollbackPeer || IsRollbackActive())
+    {
+        return false;
+    }
+    AFightingMatchManager* Peer = FRollbackPlaytest::SpawnPeer(*this);
+    if (!Peer)
+    {
+        return false;
+    }
+    LoadState(Peer->GetCurrentSnapshot());
+    RollbackPeer = Peer;
+    RollbackPlaytest = MakeUnique<FRollbackPlaytest>(*this, *Peer);
+    return true;
+}
+
+void AFightingMatchManager::LoadRollbackState(const FMatchStateSnapshot& InSnapshot)
+{
+    Simulation.LoadState(InSnapshot);
+    PreviousSnapshot = InSnapshot;
+}
+
 void AFightingMatchManager::SaveState(FMatchStateSnapshot& OutSnapshot) const
 {
     Simulation.SaveState(OutSnapshot);
@@ -447,6 +617,10 @@ void AFightingMatchManager::LoadState(const FMatchStateSnapshot& InSnapshot)
     ++VisualResetSerial;
     PresentationBus.Reset();
     Feedback->ResetPresentation();
+    if (TrainingOverlay)
+    {
+        TrainingOverlay->ResetHistory();
+    }
     PreviousSnapshot = InSnapshot;
     Accumulator = 0;
     RenderAlpha = 0;
@@ -484,7 +658,7 @@ void AFightingMatchManager::StepPausedFrame()
     {
         ReadDebugKeyboard();
     }
-    StepSimulation(CurrentInputs, false);
+    StepLocalFrame(CurrentInputs);
     Accumulator = 0.0;
     RenderAlpha = 1.0f;
 }

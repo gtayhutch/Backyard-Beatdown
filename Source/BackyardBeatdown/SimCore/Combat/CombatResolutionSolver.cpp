@@ -32,7 +32,7 @@ namespace
         const ENumpadDir Direction = Fighter.InputBuffer.GetFrame().NumpadDir;
         const bool bHoldingBack = Direction == ENumpadDir::Back;
         const bool bNeutralGuard = Direction == ENumpadDir::Neutral && Fighter.CurrentState == EFighterState::Idle &&
-            !Attack.bBreaksNeutralGuard;
+            !Attack.bBreaksNeutralGuard && !Fighter.bSuppressNeutralGuard;
         return (bHoldingBack || bNeutralGuard) &&
             (Attack.HitLevel == EHitLevel::High || Attack.HitLevel == EHitLevel::Mid || Attack.HitLevel == EHitLevel::SpecialMid);
     }
@@ -127,7 +127,8 @@ FResolvedFrameHits FCombatResolutionSolver::ResolveHits(FMatchStateSnapshot& Sta
         {
             Result.Outcome = EHitOutcome::Blocked;
             Result.StunFrames = ReactionFrames(AttackerAtContact, *Move, Move->BlockAdvantage);
-            Result.Damage = ApplyDamage(Defender, Move->ChipDamage, true, true);
+            Result.FrameAdvantage = Result.StunFrames - (Move->TotalFrames() - AttackerAtContact.StateFrame);
+            Result.Damage = ApplyDamage(Defender, Move->ChipDamage + (AttackerAtContact.bInHeat ? 3 : 0), true, true);
             Defender.ComboState = {};
             FFighterStateMachine::EnterBlockstun(Defender, Result.StunFrames, IsCrouchGuard(DefenderAtContact));
             const FWallProximityResult Wall = FStageCollisionSolver::QueryWallProximity(Stage, Defender.Position.GetXY(),
@@ -166,11 +167,17 @@ FResolvedFrameHits FCombatResolutionSolver::ResolveHits(FMatchStateSnapshot& Sta
             Result.ScalePercent = 80;
         }
         const int64 BaseDamage = int64{Move->Damage} * (bCounter ? 120 : 100) / 100;
-        const int64 Scaled = BaseDamage * Result.ScalePercent / 100;
+        const int32 RagePercent = AttackerAtContact.bUsingRageArt ? 175 : AttackerAtContact.bInRage ? 110 : 100;
+        const int64 Scaled = BaseDamage * Result.ScalePercent * RagePercent / 10000;
         Result.Damage = ApplyDamage(Defender, Move->Damage > 0 ?
             static_cast<int32>(FMath::Clamp<int64>(Scaled, 1, MAX_int32)) : 0, bAbsorbed, false);
         Rally[Hit.AttackerIndex] += 4;
         Result.Outcome = bAbsorbed ? EHitOutcome::PowerCrushAbsorbed : bCounter ? EHitOutcome::CounterHit : EHitOutcome::Hit;
+        if (State.MatchFlow.bEnabled && Move->bIsHeatEngager && !bAbsorbed && !AttackerAtContact.bUsingRageArt &&
+            FMatchFlowSolver::TryActivateHeat(Attacker, FMatchFlowSolver::HeatEngagerFrames))
+        {
+            Attacker.HeatDashFrames = 90;
+        }
         if (bOTG)
         {
             FGroundStateSolver::ResolveOTGHit(Defender, *Move, Direction);
@@ -207,6 +214,7 @@ FResolvedFrameHits FCombatResolutionSolver::ResolveHits(FMatchStateSnapshot& Sta
         {
             Result.bWallSplat = true;
             Result.StunFrames = 36;
+            Result.FrameAdvantage = Result.StunFrames - (Move->TotalFrames() - AttackerAtContact.StateFrame);
             continue;
         }
         if (bAir)
@@ -226,6 +234,7 @@ FResolvedFrameHits FCombatResolutionSolver::ResolveHits(FMatchStateSnapshot& Sta
         else
         {
             Result.StunFrames = ReactionFrames(AttackerAtContact, *Move, bCounter ? Move->CounterHitAdvantage : Move->HitAdvantage);
+            Result.FrameAdvantage = Result.StunFrames - (Move->TotalFrames() - AttackerAtContact.StateFrame);
             FFighterStateMachine::EnterHitstun(Defender, Result.StunFrames, bCounter);
             Defender.HitPushVelocity = Direction * FFixed32::FromInt(5);
         }

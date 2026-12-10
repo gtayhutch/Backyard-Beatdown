@@ -27,6 +27,7 @@ namespace
         Fighter.WakeupVelocity = {};
         Fighter.bIsInvulnerableToStrikes = false;
         Fighter.bIsInvulnerableToThrows = false;
+        Fighter.bUsingRageArt = false;
     }
 
     void StopMovement(FFighterSimState& Fighter)
@@ -180,6 +181,23 @@ uint16 FFighterStateMachine::TickFighter(FFighterSimState& Fighter, const FBaked
         SetState(Fighter, EFighterState::CrouchTransition);
     }
 
+    const uint16 RageBit = InputBit(EInputBit::Rage);
+    if (Fighter.bCanUseRageArt && (Fighter.InputBuffer.GetFrame().RawMask & RageBit) &&
+        !(Fighter.InputBuffer.GetFrame(1).RawMask & RageBit))
+    {
+        for (int32 ID = 0; ID < Moveset.Num(); ++ID)
+        {
+            const FBakedMove& Move = *Moveset.GetMove(ID);
+            if (Move.bIsHeatEngager)
+            {
+                StartAttack(Fighter, Move);
+                Fighter.bUsingRageArt = Fighter.bRageArtUsedThisRound = true;
+                Fighter.bCanUseRageArt = false;
+                Fighter.InputBuffer.ConsumeBufferedAction();
+                return 0;
+            }
+        }
+    }
     const FMoveRouteContext Context{EntryContext(Fighter), Fighter.ActiveStanceID, -1, Fighter.StateFrame};
     const FMoveRouteResult Route = FMoveRouter::ResolveMove(Moveset, Context, Fighter.InputBuffer);
     if (const FBakedMove* Move = Moveset.GetMove(Route.MoveID))

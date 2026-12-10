@@ -125,3 +125,9 @@ void FCombatPresentationBus::Flush(UFighterFeedbackComponent& Feedback)
         Feedback.Dispatch(Event);
     }
 }
+
+void FCombatPresentationBus::Append(FCombatPresentationBus& Source)
+{
+    Pending.Append(Source.Pending);
+    Source.Reset();
+}

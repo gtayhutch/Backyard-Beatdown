@@ -8,7 +8,7 @@ public class BackyardBeatdown : ModuleRules
         PrivateDependencyModuleNames.AddRange(new[]
         {
             "AIModule", "AnimGraphRuntime", "Core", "CoreUObject", "DeveloperSettings", "Engine", "EngineSettings", "EnhancedInput", "InputCore",
-            "Networking", "Slate", "SlateCore"
+            "Networking", "Slate", "SlateCore", "UMG"
         });
         if (Target.bBuildEditor)
         {

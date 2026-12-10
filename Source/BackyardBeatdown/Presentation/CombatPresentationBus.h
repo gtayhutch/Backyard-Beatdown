@@ -47,6 +47,7 @@ class FCombatPresentationBus
 public:
     void RecordFrame(const AFightingMatchManager& Match, const FMatchStateSnapshot& Previous, bool bIsResimulating);
     void Flush(UFighterFeedbackComponent& Feedback);
+    void Append(FCombatPresentationBus& Source);
     void Reset() { Pending.Reset(); }
     int32 NumPending() const { return Pending.Num(); }
 

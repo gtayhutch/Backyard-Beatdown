@@ -97,7 +97,25 @@ void FFightingSimulation::InitializeMoveset(int32 FighterIndex, FBakedMoveset In
     }
 }
 
-void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*bIsResimulating*/, bool bTestMotion)
+void FFightingSimulation::EnableMatchFlow(bool bTraining)
+{
+    CurrentSnapshot.MatchFlow = {};
+    CurrentSnapshot.MatchFlow.bEnabled = true;
+    CurrentSnapshot.MatchFlow.bTraining = bTraining;
+    FMatchFlowSolver::StartRound(CurrentSnapshot, Stage);
+    if (bTraining)
+    {
+        CurrentSnapshot.MatchFlow.Phase = EMatchPhase::ActiveCombat;
+    }
+}
+
+void FFightingSimulation::SetRoundTimer(int32 Frames)
+{
+    CurrentSnapshot.MatchTimerFrames = CurrentSnapshot.MatchFlow.RoundTimerFrames =
+        FMath::Clamp(Frames, 0, 60 * kSimTickRate);
+}
+
+void FFightingSimulation::StepSimulation(const FFrameInputPair& SubmittedInputs, bool /*bIsResimulating*/, bool bTestMotion)
 {
     FrameHits = {};
     ResolvedHits = {};
@@ -108,7 +126,19 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
     }
     ++CurrentSnapshot.SimFrame;
     const uint8 FrozenMask = bTestMotion ? 0 : FHitstopManager::Advance(CurrentSnapshot);
-    if (CurrentSnapshot.MatchTimerFrames > 0)
+    FFrameInputPair Inputs = SubmittedInputs;
+    const bool bMatchRules = CurrentSnapshot.MatchFlow.bEnabled && !bTestMotion;
+    const EMatchPhase PhaseAtStart = CurrentSnapshot.MatchFlow.Phase;
+    const bool bActiveCombat = !bMatchRules || FMatchFlowSolver::BeginFrame(CurrentSnapshot, Stage, FrozenMask);
+    if (!bActiveCombat)
+    {
+        if (PhaseAtStart != EMatchPhase::KOSlowMo)
+        {
+            return;
+        }
+        Inputs = {{0, 0}, true};
+    }
+    if (!bMatchRules && CurrentSnapshot.MatchTimerFrames > 0)
     {
         --CurrentSnapshot.MatchTimerFrames;
     }
@@ -145,7 +175,26 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
                 FInputRingBuffer& Buffer = CurrentSnapshot.Fighters[Index].InputBuffer;
                 const FFixedVec2& Forward = Axes[Index].ForwardAxis;
                 const FFixedVec2& CameraRight = CurrentSnapshot.CameraRightAxis;
-                Buffer.Push(Inputs.PlayerInput[Index], Forward, CameraRight);
+                uint16 Raw = Inputs.PlayerInput[Index];
+                constexpr uint16 HeatChord = InputBit(EInputBit::RP_2) | InputBit(EInputBit::LK_3);
+                FFighterSimState& Fighter = CurrentSnapshot.Fighters[Index];
+                const bool bNewChord = (Raw & HeatChord) == HeatChord &&
+                    !Fighter.bHeatChordHeld;
+                Fighter.bHeatChordHeld = (Raw & HeatChord) == HeatChord;
+                Fighter.bHeatChordConsumed &= Fighter.bHeatChordHeld;
+                const bool bHeatPressed = bNewChord ||
+                    ((Raw & InputBit(EInputBit::Heat)) && !(Buffer.GetFrame().RawMask & InputBit(EInputBit::Heat)));
+                if (bMatchRules && bActiveCombat && bHeatPressed && !(FrozenMask & (1u << Index)) &&
+                    IsActionable(Fighter.CurrentState) && FMatchFlowSolver::TryActivateHeat(Fighter, FMatchFlowSolver::HeatBurstFrames))
+                {
+                    Fighter.bHeatChordConsumed = bNewChord;
+                    Buffer.ConsumeBufferedAction();
+                }
+                if (Fighter.bHeatChordConsumed)
+                {
+                    Raw &= ~HeatChord;
+                }
+                Buffer.Push(Raw, Forward, CameraRight);
             }
             for (int32 Index = 0; Index < 2; ++Index)
             {
@@ -157,7 +206,8 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
                     MovementInputs.PlayerInput[Index] = 0;
                     continue;
                 }
-                if (FGroundStateSolver::TickFighter(CurrentSnapshot.Fighters[Index], Movesets[Index], Axes[Index]) ||
+                if (FGroundStateSolver::TickFighter(CurrentSnapshot.Fighters[Index], Movesets[Index], Axes[Index],
+                        CurrentSnapshot.MatchFlow.bTraining) ||
                     FThrowSolver::TryStart(CurrentSnapshot, Index, Movesets[Index], Axes[Index]))
                 {
                     MovementInputs.PlayerInput[Index] = 0;
@@ -167,6 +217,17 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
                     FInputRingBuffer::IsOnLeftSide(Forward, CameraRight));
                 MovementInputs.PlayerInput[Index] = FFighterStateMachine::TickFighter(CurrentSnapshot.Fighters[Index],
                     Movesets[Index], Axes[Index], MovementInputs.PlayerInput[Index]);
+                FFighterSimState& Fighter = CurrentSnapshot.Fighters[Index];
+                if (Fighter.HeatDashFrames > 0)
+                {
+                    --Fighter.HeatDashFrames;
+                    const uint16 ForwardBit = static_cast<uint16>(EMovementInput::Forward);
+                    if (IsActionable(Fighter.CurrentState) && (MovementInputs.PlayerInput[Index] & ForwardBit))
+                    {
+                        MovementInputs.PlayerInput[Index] |= static_cast<uint16>(EMovementInput::DashForward);
+                        Fighter.HeatDashFrames = 0;
+                    }
+                }
             }
         }
         if (FrozenMask == 3)
@@ -174,6 +235,10 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
             if (Inputs.bScreenRelative)
             {
                 FThrowSolver::Tick(CurrentSnapshot, Movesets, Stage, Axes, MovementConfig.PushRadius, true);
+            }
+            if (bMatchRules && bActiveCombat)
+            {
+                FMatchFlowSolver::FinishFrame(CurrentSnapshot, FrozenMask);
             }
             return;
         }
@@ -237,7 +302,7 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
             }
         }
         FCombatAxisSolver::UpdateAxes(CurrentSnapshot, Axes, FrozenMask);
-        if (Inputs.bScreenRelative)
+        if (Inputs.bScreenRelative && bActiveCombat)
         {
             const bool bWasThrowLocked = CurrentSnapshot.ThrowLock.bActive;
             FThrowSolver::Tick(CurrentSnapshot, Movesets, Stage, Axes, MovementConfig.PushRadius, FrozenMask != 0);
@@ -251,6 +316,10 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& Inputs, bool /*b
             }
         }
         FCombatAxisSolver::UpdateCameraReference(CurrentSnapshot);
+    }
+    if (bMatchRules && bActiveCombat)
+    {
+        FMatchFlowSolver::FinishFrame(CurrentSnapshot, FrozenMask);
     }
 }
 

@@ -3,12 +3,17 @@
 #include "GameFramework/Actor.h"
 #include "../SimCore/Types/SimTypes.h"
 #include "CombatPresentationBus.h"
+#include "RollbackPlaytest.h"
 #include "FightingMatchManager.generated.h"
 
 class UStageDataAsset;
 class UFighterInputBridge;
 class UFighterFeedbackComponent;
 class UFighterMovesetDataAsset;
+class UCombatHUDWidget;
+class UTrainingModeManager;
+class UTrainingOverlayWidget;
+class USimDebugRenderer;
 
 inline constexpr double kFixedDeltaSeconds = 1.0 / kSimTickRate;
 
@@ -22,8 +27,23 @@ public:
     void Tick(float DeltaTime) override;
 
     void StepSimulation(const FFrameInputPair& Inputs, bool bIsResimulating);
+    void StepLocalFrame(const FFrameInputPair& Inputs);
     void SaveState(FMatchStateSnapshot& OutSnapshot) const;
     void LoadState(const FMatchStateSnapshot& InSnapshot);
+    void LoadRollbackState(const FMatchStateSnapshot& InSnapshot);
+    void RestartMatch();
+    void SetRoundTimer(int32 Frames)
+    {
+        if (!IsRollbackActive() && !bIsRollbackPeer) { Simulation.SetRoundTimer(Frames); }
+    }
+    const FMovementConfig& GetMovementConfig() const { return Simulation.GetMovementConfig(); }
+    UTrainingModeManager* GetTrainingMode() const { return TrainingMode; }
+    void SetTrainingMode(bool bEnabled);
+    void SetDebugBoxes(bool bEnabled) { bDrawSpatialDebug = bEnabled; }
+    void SetNetworkStats(bool bEnabled) { bShowNetworkStats = bEnabled; }
+    bool IsRollbackPeer() const { return bIsRollbackPeer; }
+    bool IsRollbackActive() const { return RollbackPlaytest.IsValid(); }
+    bool StartRollbackPlaytest();
     const FMatchStateSnapshot& GetCurrentSnapshot() const { return Simulation.GetCurrentSnapshot(); }
     const FMatchStateSnapshot& GetPreviousSnapshot() const { return PreviousSnapshot; }
     float GetRenderAlpha() const { return RenderAlpha; }
@@ -50,6 +70,18 @@ public:
     UPROPERTY(EditAnywhere, Category="Simulation|Moveset")
     TObjectPtr<UFighterMovesetDataAsset> FighterTwoMoveset;
 
+    UPROPERTY(EditAnywhere, Category="Simulation|Match")
+    bool bEnableMatchFlow = false;
+
+    UPROPERTY(EditAnywhere, Category="Simulation|Match")
+    TSubclassOf<UCombatHUDWidget> CombatHUDClass;
+
+    UPROPERTY(EditAnywhere, Category="Simulation|Training")
+    bool bIsTrainingMode = false;
+
+    UPROPERTY(EditAnywhere, Category="Simulation|Training")
+    TSubclassOf<UTrainingOverlayWidget> TrainingOverlayClass;
+
     UPROPERTY(EditAnywhere, Category="Simulation|Verification")
     bool bRunStartupSelfTest = false;
 
@@ -67,13 +99,13 @@ public:
 
 protected:
     void BeginPlay() override;
+    void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+    friend class FRollbackPlaytest;
     void ReadDebugKeyboard();
-    void DrawSpatialDebug() const;
-    void DrawStageDebug() const;
     void DrawInputDebug();
-    void DrawCombatDebug() const;
+    void UpdateWidgets();
 
     UPROPERTY(VisibleAnywhere, Category="Simulation|Input")
     TObjectPtr<UFighterInputBridge> InputBridge;
@@ -81,7 +113,23 @@ private:
     UPROPERTY(VisibleAnywhere, Category="Simulation|Feedback")
     TObjectPtr<UFighterFeedbackComponent> Feedback;
 
+    UPROPERTY(Transient)
+    TObjectPtr<UCombatHUDWidget> CombatHUD;
+
+    UPROPERTY(VisibleAnywhere, Category="Simulation|Training")
+    TObjectPtr<UTrainingModeManager> TrainingMode;
+
+    UPROPERTY(VisibleAnywhere, Category="Simulation|Training")
+    TObjectPtr<USimDebugRenderer> DebugRenderer;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UTrainingOverlayWidget> TrainingOverlay;
+
     FCombatPresentationBus PresentationBus;
+    TUniquePtr<FRollbackPlaytest> RollbackPlaytest;
+    TWeakObjectPtr<AFightingMatchManager> RollbackPeer;
+    bool bIsRollbackPeer = false;
+    bool bShowNetworkStats = false;
 
     FMatchStateSnapshot DebugSavedState{};
     uint8 PreviousStageDebugKeys = 0;

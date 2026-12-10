@@ -17,6 +17,7 @@ struct FResolvedHitResult
     EHitOutcome Outcome = EHitOutcome::None;
     int32 Damage = 0;
     int32 StunFrames = 0;
+    int32 FrameAdvantage = 0;
     int32 ScalePercent = 100;
     bool bTornado = false;
     bool bWallSplat = false;

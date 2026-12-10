@@ -90,7 +90,13 @@ void FGroundStateSolver::OnLanded(FFighterSimState& Fighter, const FCombatAxisFr
     AcceptTech(Fighter, Axis, 5);
 }
 
-bool FGroundStateSolver::TickFighter(FFighterSimState& Fighter, const FBakedMoveset& Moveset, const FCombatAxisFrame& Axis)
+int32 FGroundStateSolver::GetWakeupDuration(EWakeupOption Option)
+{
+    return WakeupDuration(Option);
+}
+
+bool FGroundStateSolver::TickFighter(FFighterSimState& Fighter, const FBakedMoveset& Moveset, const FCombatAxisFrame& Axis,
+    bool bActOnWakeupExit)
 {
     if (Fighter.CurrentState == EFighterState::Wakeup)
     {
@@ -98,7 +104,7 @@ bool FGroundStateSolver::TickFighter(FFighterSimState& Fighter, const FBakedMove
         if (Fighter.StateFrame >= WakeupDuration(Fighter.ActiveWakeupOption))
         {
             EndWakeup(Fighter, Axis);
-            return true;
+            return !bActOnWakeupExit;
         }
         const bool bInvulnerable = IsTech(Fighter.ActiveWakeupOption) && Fighter.StateFrame < TechInvulnerabilityFrames;
         Fighter.bIsInvulnerableToStrikes = bInvulnerable;
