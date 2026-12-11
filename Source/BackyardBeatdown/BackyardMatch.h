@@ -87,6 +87,7 @@ private:
     int32 NextMove = 0;
     double NextMoveAt = 0;
     double ReleaseGuardAt = 0;
+    double ReleaseCrouchAt = 0;
 };
 
 UCLASS()

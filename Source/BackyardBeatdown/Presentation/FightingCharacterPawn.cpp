@@ -1,6 +1,7 @@
 #include "FightingCharacterPawn.h"
 
 #include "FightingAnimInstance.h"
+#include "FighterModularVisual.h"
 #include "FightingMatchManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "EngineUtils.h"
@@ -23,6 +24,7 @@ void AFightingCharacterPawn::BeginPlay()
 {
     Super::BeginPlay();
     MeshRestLocation = MeshComp->GetRelativeLocation();
+    BindModularVisual();
     if (!MatchManager.IsValid())
     {
         TActorIterator<AFightingMatchManager> Iterator(GetWorld());
@@ -37,6 +39,11 @@ void AFightingCharacterPawn::BeginPlay()
         MeshComp->AddTickPrerequisiteActor(this);
         RefreshFromMatch();
     }
+}
+
+void AFightingCharacterPawn::BindModularVisual()
+{
+    FighterModularVisual::Attach(*MeshComp, ModularVisualClass);
 }
 
 void AFightingCharacterPawn::Tick(float DeltaSeconds)

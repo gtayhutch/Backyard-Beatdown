@@ -90,7 +90,7 @@ bool FMatchFlowSolver::BeginFrame(FMatchStateSnapshot& State, const FBakedStage&
     return false;
 }
 
-void FMatchFlowSolver::FinishFrame(FMatchStateSnapshot& State, uint8 FrozenMask)
+void FMatchFlowSolver::FinishFrame(FMatchStateSnapshot& State, uint8 FrozenMask, FFixed32 FloorZ)
 {
     FMatchFlowState& Flow = State.MatchFlow;
     for (int32 Index = 0; Index < 2; ++Index)
@@ -142,7 +142,7 @@ void FMatchFlowSolver::FinishFrame(FMatchStateSnapshot& State, uint8 FrozenMask)
             if (Fighter.Health <= 0 && !IsGrounded(Fighter.CurrentState) && !IsAirborne(Fighter.CurrentState))
             {
                 FGroundStateSolver::EnterGrounded(Fighter, EGroundedOrientation::FaceUpFeetToward,
-                    Fighter.Position.Z, false);
+                    FloorZ, false);
             }
         }
         Flow.LastRoundWinner = bFirstKO && bSecondKO ? 2 : bFirstKO ? 1 : 0;

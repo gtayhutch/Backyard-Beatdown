@@ -13,6 +13,14 @@ struct FBackyardComboLink
     FName Step;
 
     UPROPERTY(EditAnywhere, Category="Route")
+    int32 FighterIndex = INDEX_NONE;
+
+    UPROPERTY(EditAnywhere, Category="Route")
+    bool bSignature = false;
+
+    bool Supports(int32 Index) const { return FighterIndex == INDEX_NONE || FighterIndex == Index; }
+
+    UPROPERTY(EditAnywhere, Category="Route")
     FName After = "LightStrike";
 
     UPROPERTY(EditAnywhere, Category="Route")
@@ -50,13 +58,10 @@ class UBackyardComboSettings : public UDeveloperSettings
 
 public:
     UPROPERTY(Config, EditAnywhere, Category="Fighter")
-    FName Fighter = "Ranger";
-
-    UPROPERTY(Config, EditAnywhere, Category="Fighter")
     TArray<FBackyardComboLink> Links;
 
-    const FBackyardComboLink* FindLink(FName After, EBackyardAction Input) const;
+    const FBackyardComboLink* FindLink(FName After, EBackyardAction Input, int32 Index) const;
     const FBackyardComboLink* FindStep(FName Step) const;
-    double GetRequiredHitStun(FName After) const;
+    double GetRequiredHitStun(FName After, int32 Index) const;
     FString DescribeInputs(const FBackyardComboLink& Link) const;
 };

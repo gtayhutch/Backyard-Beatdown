@@ -86,8 +86,12 @@ void FGroundStateSolver::EnterGrounded(FFighterSimState& Fighter, EGroundedOrien
 
 void FGroundStateSolver::OnLanded(FFighterSimState& Fighter, const FCombatAxisFrame& Axis, FFixed32 FloorZ)
 {
-    EnterGrounded(Fighter, Fighter.GroundOrientation, FloorZ, true);
-    AcceptTech(Fighter, Axis, 5);
+    const bool bAlive = Fighter.Health > 0;
+    EnterGrounded(Fighter, Fighter.GroundOrientation, FloorZ, bAlive);
+    if (bAlive)
+    {
+        AcceptTech(Fighter, Axis, 5);
+    }
 }
 
 int32 FGroundStateSolver::GetWakeupDuration(EWakeupOption Option)
@@ -118,6 +122,11 @@ bool FGroundStateSolver::TickFighter(FFighterSimState& Fighter, const FBakedMove
 
     Fighter.StateFrame += Fighter.StateFrame < MAX_int32;
     Fighter.GroundImpactTimer = FMath::Max(0, Fighter.GroundImpactTimer - 1);
+    if (Fighter.Health <= 0)
+    {
+        Fighter.bImpactTechWindow = false;
+        return true;
+    }
     if (Fighter.bImpactTechWindow)
     {
         Fighter.bImpactTechWindow = Fighter.StateFrame < TechWindowFrames;
@@ -126,7 +135,7 @@ bool FGroundStateSolver::TickFighter(FFighterSimState& Fighter, const FBakedMove
             return true;
         }
     }
-    if (Fighter.GroundImpactTimer > 0 || Fighter.Health <= 0)
+    if (Fighter.GroundImpactTimer > 0)
     {
         return true;
     }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreTypes.h"
+#include "../Math/FixedMath.h"
 
 struct FBakedStage;
 struct FFighterSimState;
@@ -30,7 +31,7 @@ struct BACKYARDBEATDOWN_API FMatchFlowSolver
 
     static void StartRound(FMatchStateSnapshot& State, const FBakedStage& Stage);
     static bool BeginFrame(FMatchStateSnapshot& State, const FBakedStage& Stage, uint8 FrozenMask);
-    static void FinishFrame(FMatchStateSnapshot& State, uint8 FrozenMask);
+    static void FinishFrame(FMatchStateSnapshot& State, uint8 FrozenMask, FFixed32 FloorZ = FFixed32{});
     static void UpdateRage(FFighterSimState& Fighter);
     static bool TryActivateHeat(FFighterSimState& Fighter, int32 Frames);
 };

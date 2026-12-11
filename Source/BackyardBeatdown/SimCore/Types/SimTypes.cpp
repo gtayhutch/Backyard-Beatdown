@@ -17,8 +17,10 @@ namespace
         const bool bStepUp = Input.TapDirection(ENumpadDir::Up) ||
             (Dir == ENumpadDir::Up && (Input.GetDirectionHoldFrames() >= 7 || Input.DoubleTapDirection(Dir)));
         const bool bAlreadyStepping = Fighter.SpatialMove == ESpatialMove::Sidestep || Fighter.SpatialMove == ESpatialMove::Sidewalk;
-        const bool bKeepStepping = bAlreadyStepping && !bDirectionChanged &&
-            (Dir == ENumpadDir::Up || Dir == ENumpadDir::Down);
+        const bool bHoldingCurrentStepDir =
+            (Dir == ENumpadDir::Up && ((Fighter.OrbitSign > 0) == bIsOnLeftSide)) ||
+            (Dir == ENumpadDir::Down && ((Fighter.OrbitSign < 0) == bIsOnLeftSide));
+        const bool bKeepStepping = bAlreadyStepping && !bDirectionChanged && bHoldingCurrentStepDir;
         const bool bStepDown = (Dir == ENumpadDir::Neutral && Input.TapDirection(ENumpadDir::Down)) ||
             (Dir == ENumpadDir::Down && Input.DoubleTapDirection(Dir));
         uint16 Result = 0;
@@ -319,7 +321,7 @@ void FFightingSimulation::StepSimulation(const FFrameInputPair& SubmittedInputs,
     }
     if (bMatchRules && bActiveCombat)
     {
-        FMatchFlowSolver::FinishFrame(CurrentSnapshot, FrozenMask);
+        FMatchFlowSolver::FinishFrame(CurrentSnapshot, FrozenMask, Stage.FloorZ);
     }
 }
 

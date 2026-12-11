@@ -119,6 +119,10 @@ FFrameHits FCombatCollisionSolver::EvaluateCombatHits(FMatchStateSnapshot& State
             {
                 break;
             }
+            if (Hitbox.HitID >= 32)
+            {
+                continue;
+            }
             const uint32 HitBit = 1u << Hitbox.HitID;
             if ((FoundIDs & HitBit) != 0 || Attacker.StateFrame < Hitbox.ActiveStartFrame || Attacker.StateFrame > Hitbox.ActiveEndFrame)
             {
@@ -149,7 +153,10 @@ FFrameHits FCombatCollisionSolver::EvaluateCombatHits(FMatchStateSnapshot& State
                 FHitEvent Event = PerFighter[Index].Events[Sample];
                 Event.bIsSimultaneousTrade = bTrade;
                 Hits.Events[Hits.Count++] = Event;
-                State.Fighters[Index].LandedHitIDMask |= 1u << Event.HitID;
+                if (Event.HitID < 32)
+                {
+                    State.Fighters[Index].LandedHitIDMask |= 1u << Event.HitID;
+                }
             }
         }
     }

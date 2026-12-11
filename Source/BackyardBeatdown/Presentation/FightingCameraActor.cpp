@@ -40,6 +40,11 @@ void AFightingCameraActor::Tick(float DeltaSeconds)
     {
         return;
     }
+    if (Match->GetVisualResetSerial() != LastVisualResetSerial)
+    {
+        LastVisualResetSerial = Match->GetVisualResetSerial();
+        bHasFrame = false;
+    }
 
     const FMatchStateSnapshot& Current = Match->GetCurrentSnapshot();
     const FMatchStateSnapshot& Previous = Match->GetPreviousSnapshot();

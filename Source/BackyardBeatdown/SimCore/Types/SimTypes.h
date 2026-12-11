@@ -114,7 +114,11 @@ public:
     const FMatchStateSnapshot& GetCurrentSnapshot() const { return CurrentSnapshot; }
     const FMovementConfig& GetMovementConfig() const { return MovementConfig; }
     const FBakedStage& GetStage() const { return Stage; }
-    const FBakedMoveset& GetMoveset(int32 FighterIndex) const { return Movesets[FighterIndex]; }
+    const FBakedMoveset& GetMoveset(int32 FighterIndex) const
+    {
+        check(FighterIndex >= 0 && FighterIndex < 2);
+        return Movesets[FMath::Clamp(FighterIndex, 0, 1)];
+    }
     const FFrameHits& GetFrameHits() const { return FrameHits; }
     const FResolvedFrameHits& GetResolvedHits() const { return ResolvedHits; }
     bool TryTriggerWallBreak(int32 SegmentIndex) { return FStageCollisionSolver::TryTriggerWallBreak(CurrentSnapshot, Stage, SegmentIndex); }

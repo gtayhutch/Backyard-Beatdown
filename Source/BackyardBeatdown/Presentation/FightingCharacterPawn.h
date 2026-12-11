@@ -34,10 +34,14 @@ public:
     UPROPERTY(EditAnywhere, Category="Fighting")
     TObjectPtr<UFighterAnimSetDataAsset> AnimSet;
 
+    UPROPERTY(EditAnywhere, Category="Fighting|Presentation")
+    TSubclassOf<AActor> ModularVisualClass;
+
 protected:
     void BeginPlay() override;
 
 private:
+    void BindModularVisual();
     uint32 LastVisualResetSerial = 0;
     bool bHasVisualSample = false;
     FVector MeshRestLocation = FVector::ZeroVector;

@@ -47,11 +47,15 @@ class ABackyardCamera : public APlayerCameraManager
 
 public:
     void UpdateViewTarget(FTViewTarget& OutVT, float DeltaTime) override;
+    void TriggerImpactShake(bool bBlocked, bool bHeavy);
 
 private:
     FVector Focus = FVector::ZeroVector;
     float Pullback = 550;
     bool bCameraInitialized = false;
+    float ShakeTimeRemaining = 0.0f;
+    float ShakeDuration = 0.0f;
+    float ShakeIntensity = 0.0f;
 };
 
 UCLASS()

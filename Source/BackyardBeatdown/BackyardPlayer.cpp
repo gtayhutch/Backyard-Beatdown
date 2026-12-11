@@ -1,6 +1,6 @@
 #include "BackyardPlayer.h"
 
-#include "Animation/AnimSingleNodeInstance.h"
+#include "Presentation/BackyardFighterAnimInstance.h"
 #include "Animation/AnimationAsset.h"
 #include "BackyardCatalog.h"
 #include "BackyardComboSettings.h"
@@ -34,6 +34,13 @@ namespace
     const FLinearColor Gold(0.98f, 0.69f, 0.35f);
     const FLinearColor Teal(0.34f, 0.79f, 0.73f);
     const FLinearColor Ivory(0.95f, 0.90f, 0.82f);
+}
+
+void ABackyardCamera::TriggerImpactShake(bool bBlocked, bool bHeavy)
+{
+    ShakeDuration = bBlocked ? 0.12f : (bHeavy ? 0.24f : 0.16f);
+    ShakeTimeRemaining = ShakeDuration;
+    ShakeIntensity = bBlocked ? 3.5f : (bHeavy ? 9.5f : 5.0f);
 }
 
 void ABackyardCamera::UpdateViewTarget(FTViewTarget& OutVT, float DeltaTime)
@@ -71,6 +78,14 @@ void ABackyardCamera::UpdateViewTarget(FTViewTarget& OutVT, float DeltaTime)
     Pullback = FMath::FInterpTo(Pullback, Distance, DeltaTime, 5);
 
     OutVT.POV.Location = Focus + FVector(0, Pullback, Pullback * 0.36);
+    if (ShakeTimeRemaining > 0.0f && ShakeDuration > KINDA_SMALL_NUMBER)
+    {
+        ShakeTimeRemaining = FMath::Max(0.0f, ShakeTimeRemaining - DeltaTime);
+        const float Decay = ShakeTimeRemaining / ShakeDuration;
+        const float T = (ShakeDuration - ShakeTimeRemaining) * 58.0f;
+        OutVT.POV.Location += FVector(FMath::Sin(T) * ShakeIntensity * Decay, 0.0f,
+            FMath::Cos(T * 1.4f) * ShakeIntensity * 0.65f * Decay);
+    }
     OutVT.POV.Rotation = (Focus + FVector(0, 0, -20) - OutVT.POV.Location).Rotation();
     OutVT.POV.FOV = 57;
     OutVT.POV.bConstrainAspectRatio = false;
@@ -125,7 +140,11 @@ void ABackyardHUD::DrawHUD()
                 case EBackyardAction::HeavyHitStun: Status = TEXT("STAGGER"); break;
                 case EBackyardAction::Knockdown: Status = TEXT("DOWN"); break;
                 case EBackyardAction::GetUp: Status = TEXT("GET UP"); break;
-                default: if (Fighter->IsGuarding()) { Status = TEXT("GUARD"); } break;
+                default:
+                    if (Fighter->IsGuarding()) { Status = TEXT("GUARD"); }
+                    else if (Fighter->IsCrouching()) { Status = TEXT("CROUCH"); }
+                    else if (Fighter->IsSprinting()) { Status = TEXT("RUN"); }
+                    break;
             }
             const FBackyardComboFeedback& Combo = Fighter->GetComboFeedback();
             if (Combo.VisibleUntil > Match->GetServerWorldTimeSeconds())
@@ -206,9 +225,9 @@ void ABackyardHUD::DrawHUD()
         }
     }
     const float Bottom = Canvas->ClipY - 41 * Scale;
-    DrawRect(Panel, Mid - 338 * Scale, Bottom - 4 * Scale, 676 * Scale, 31 * Scale);
-    CenterText(TEXT("WASD  Move     J / K  Punch     L  Kick     Shift  Guard     Space  Dodge     Esc  Menu"),
-        Mid, Bottom, 0.87f * Scale, Ivory);
+    DrawRect(Panel, Mid - 490 * Scale, Bottom - 4 * Scale, 980 * Scale, 31 * Scale);
+    CenterText(TEXT("WASD Move   Alt/E/2xTap Run   Ctrl/C Crouch   Shift Guard   Space Dodge   J/K/L Attack   Esc Menu"),
+        Mid, Bottom, 0.80f * Scale, Ivory);
     if (Self->IsCounterReady())
     {
         CenterText(TEXT("COUNTER   J / X"), Mid, Bottom - 31 * Scale, 1.05f * Scale, Gold);
@@ -245,7 +264,9 @@ void ABackyardPlayerController::BeginPlay()
         {
             return;
         }
-        if (GetGameInstance()->GetSubsystem<UBackyardStartupState>()->bWarningAcknowledged)
+        const UGameInstance* GI = GetGameInstance();
+        const UBackyardStartupState* StartupState = GI ? GI->GetSubsystem<UBackyardStartupState>() : nullptr;
+        if (StartupState && StartupState->bWarningAcknowledged)
         {
             ShowTitleMenu();
         }
@@ -278,6 +299,8 @@ void ABackyardPlayerController::FlushPressedKeys()
         if (ABackyardFighter* Fighter = Cast<ABackyardFighter>(GetPawn()))
         {
             Fighter->GuardUp();
+            Fighter->SprintUp();
+            Fighter->CrouchUp();
         }
     }
 }
@@ -314,6 +337,8 @@ void ABackyardPlayerController::ShowPauseMenu()
     if (Fighter)
     {
         Fighter->GuardUp();
+        Fighter->SprintUp();
+        Fighter->CrouchUp();
     }
 
     TSharedRef<SVerticalBox> Options = SNew(SVerticalBox);
@@ -353,11 +378,14 @@ void ABackyardPlayerController::ShowPauseMenu()
         const UBackyardComboSettings* Combos = GetDefault<UBackyardComboSettings>();
         Options->AddSlot().AutoHeight().Padding(0, 4, 0, 6)
         [
-            SNew(STextBlock).Text(FText::FromString(Combos->Fighter.ToString() + TEXT(" combos")))
+            SNew(STextBlock).Text(FText::FromString(FString(BackyardCatalog::FighterNames[Fighter->GetFighterIndex()]) +
+                TEXT("  /  ") + BackyardCatalog::Styles[Fighter->GetFighterIndex()].Name))
             .Font(FCoreStyle::GetDefaultFontStyle("Bold", 15)).ColorAndOpacity(Ivory)
         ];
         for (const FBackyardComboLink& Link : Combos->Links)
         {
+            const int32 Index = Fighter->GetFighterIndex();
+            if (!Link.Supports(Index) || Combos->GetRequiredHitStun(Link.Step, Index) > 0) continue;
             Options->AddSlot().AutoHeight().Padding(0, 2)
             [
                 SNew(STextBlock).Text(FText::FromString(Link.Label + TEXT("    ") + Combos->DescribeInputs(Link)))
@@ -596,7 +624,19 @@ void ABackyardPlayerController::TickPracticeSmokeTest()
     {
         return;
     }
-    const bool bRosterSmoke = FParse::Param(FCommandLine::Get(), TEXT("BackyardRosterSmoke"));
+    const bool bMetaHumanSmoke = FParse::Param(FCommandLine::Get(), TEXT("BackyardMetaHumanSmoke"));
+    const bool bRosterSmoke = bMetaHumanSmoke || FParse::Param(FCommandLine::Get(), TEXT("BackyardRosterSmoke"));
+    int32 SmokeFighter = bMetaHumanSmoke ? BackyardCatalog::FreyIndex : 2;
+    const bool bMotion = FParse::Param(FCommandLine::Get(), TEXT("BackyardMotionSmoke"));
+    int32 SmokePartner = bMotion ? BackyardCatalog::DaquanIndex :
+        (bMetaHumanSmoke ? BackyardCatalog::EdoCitizenIndex : 3);
+    if (bMotion)
+    {
+        FParse::Value(FCommandLine::Get(), TEXT("PackPlayer="), SmokeFighter);
+        FParse::Value(FCommandLine::Get(), TEXT("PackOpponent="), SmokePartner);
+        SmokeFighter = FMath::Clamp(SmokeFighter, 0, BackyardCatalog::FighterCount - 1);
+        SmokePartner = FMath::Clamp(SmokePartner, 0, BackyardCatalog::FighterCount - 1);
+    }
     if (!Match->IsSoloPractice())
     {
         if (MenuPage == EBackyardMenuPage::Studio && StudioLogo)
@@ -649,9 +689,9 @@ void ABackyardPlayerController::TickPracticeSmokeTest()
             }
             else if (SmokeStep == 1 && Elapsed > 1.8)
             {
-                ChooseRosterFighter(2);
+                ChooseRosterFighter(SmokeFighter);
                 SetSelectionSlot(true);
-                ChooseRosterFighter(3);
+                ChooseRosterFighter(SmokePartner);
                 ChooseArena(1);
                 ++SmokeStep;
             }
@@ -674,11 +714,185 @@ void ABackyardPlayerController::TickPracticeSmokeTest()
     }
     if (bRosterSmoke)
     {
-        if (SmokeStep == 0 && Self->GetFighterIndex() == 2 && Opponent->GetFighterIndex() == 3 &&
+        if (SmokeStep == 0 && Self->GetFighterIndex() == SmokeFighter && Opponent->GetFighterIndex() == SmokePartner &&
             GetWorld()->GetMapName().EndsWith(TEXT("Warehouse")) && !IsMenuVisible())
         {
-            UE_LOG(LogTemp, Display, TEXT("BACKYARD_ROSTER_FLOW_OK Ranger Scout Warehouse"));
+            UE_LOG(LogTemp, Display, TEXT("BACKYARD_ROSTER_FLOW_OK %s %s Warehouse"),
+                BackyardCatalog::FighterNames[SmokeFighter], BackyardCatalog::FighterNames[SmokePartner]);
             ++SmokeStep;
+        }
+        if (bMotion && SmokeStep >= 1)
+        {
+            if (GetPracticePartner()->GetBehavior() != EBackyardPracticeBehavior::Stationary)
+            {
+                SetPracticeBehavior(EBackyardPracticeBehavior::Stationary);
+            }
+            if (!Match->IsFightActive()) return;
+            const double Now = Match->GetServerWorldTimeSeconds();
+            const FVector Delta = Opponent->GetActorLocation() - Self->GetActorLocation();
+            const double Age = Now - SmokeStepAt;
+            const auto Capture = [&](const TCHAR* Name)
+            {
+                FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / Name, true, false);
+                UE_LOG(LogTemp, Display, TEXT("Motion %s action=%d target=%d health=%d"), Name,
+                    int32(Self->GetAction().Action), int32(Opponent->GetAction().Action), Opponent->GetHealth());
+                const FTransform Frame = Self->GetActorTransform();
+                for (const FName Bone : {FName("pelvis"), FName("hand_l"), FName("hand_r"), FName("foot_l")})
+                {
+                    UE_LOG(LogTemp, Display, TEXT("Motion %s %s relative to opponent at %.1f"), *Bone.ToString(),
+                        *Frame.InverseTransformPosition(Self->GetMesh()->GetSocketLocation(Bone)).ToString(), Delta.Size2D());
+                }
+                TArray<AActor*> Children;
+                Self->GetAllChildActors(Children);
+                for (AActor* Child : Children)
+                {
+                    TInlineComponentArray<USkeletalMeshComponent*> Parts(Child);
+                    for (auto* Part : Parts)
+                    {
+                        const int32 Jaw = Part->GetBoneIndex(TEXT("FACIAL_C_Jaw"));
+                        if (Jaw != INDEX_NONE && Part->GetBoneSpaceTransforms().IsValidIndex(Jaw))
+                        {
+                            UE_LOG(LogTemp, Display, TEXT("Motion jaw %s"), *Part->GetBoneSpaceTransforms()[Jaw].ToString());
+                        }
+                    }
+                }
+                ++SmokeStep;
+                SmokeStepAt = Now;
+            };
+            FString Route;
+            if (FParse::Value(FCommandLine::Get(), TEXT("StyleRoute="), Route) && Route.Len() == 4)
+            {
+                if (SmokeStep == 1 && Delta.Size2D() > 102)
+                {
+                    Self->AddMovementInput(Delta.GetSafeNormal2D());
+                    return;
+                }
+                if (SmokeStep == 1 || (SmokeStep <= 4 && Age > .07 &&
+                    (SmokeStep <= 3 || Self->GetComboFeedback().Hits >= 2) &&
+                    (SmokeStep == 2 || Self->GetAction().ComboStep != Self->GetComboFeedback().Step)))
+                {
+                    const TCHAR Key = Route[SmokeStep - 1];
+                    if (Key == 'J') Self->LightStrike();
+                    if (Key == 'K') Self->HeavyStrike();
+                    if (Key == 'L') Self->Kick();
+                    ++SmokeStep;
+                    SmokeStepAt = Now;
+                }
+                else if (SmokeStep == 5 && Self->GetComboFeedback().Hits == 4)
+                {
+                    UE_LOG(LogTemp, Display, TEXT("STYLE_OK %d %s range=%.1f health=%d"),
+                        SmokeFighter, *Route, Delta.Size2D(), Opponent->GetHealth());
+                    Capture(*FString::Printf(TEXT("Signature%d.png"), SmokeFighter));
+                }
+                else if (SmokeStep == 6 && Age > .6) FPlatformMisc::RequestExit(false);
+                else if (Age > 3.)
+                {
+                    UE_LOG(LogTemp, Error, TEXT("STYLE_FAILED %s step=%d"), *Route, SmokeStep);
+                    FPlatformMisc::RequestExit(false);
+                }
+                return;
+            }
+            if (SmokeStep == 1) Capture(TEXT("MotionReady.png"));
+            else if (SmokeStep == 2 && Age > .5)
+            {
+                Self->DodgeDirection(FParse::Param(FCommandLine::Get(), TEXT("BackyardSideStep")) ?
+                    EBackyardDodgeDirection::Left : EBackyardDodgeDirection::Back);
+                SmokeStepAt = Now;
+                ++SmokeStep;
+            }
+            else if (SmokeStep == 3 && Age > .16) Capture(TEXT("MotionStep.png"));
+            else if ((SmokeStep == 4 || SmokeStep == 6 || SmokeStep == 8 || SmokeStep == 10) && Age > .78)
+            {
+                if (Delta.Size2D() > 112)
+                {
+                    Self->AddMovementInput(Delta.GetSafeNormal2D());
+                    return;
+                }
+                if (SmokeStep == 4) Self->LightStrike();
+                if (SmokeStep == 6) Self->HeavyStrike();
+                if (SmokeStep == 8) Self->Kick();
+                if (SmokeStep == 10)
+                {
+                    Self->GuardDown();
+                    Opponent->LightStrike();
+                }
+                SmokeStepAt = Now;
+                ++SmokeStep;
+            }
+            else if (SmokeStep == 5 && Age > .18) Capture(TEXT("MotionJab.png"));
+            else if (SmokeStep == 7 && Age > .32) Capture(TEXT("MotionHeavy.png"));
+            else if (SmokeStep == 9 && Age > .24) Capture(TEXT("MotionKick.png"));
+            else if (SmokeStep == 11 && Self->IsCounterReady())
+            {
+                Self->LightStrike();
+                Self->GuardUp();
+                SmokeStepAt = Now;
+                ++SmokeStep;
+            }
+            else if (SmokeStep == 12 && Age > .14) Capture(TEXT("MotionCounter.png"));
+            else if (SmokeStep == 13 && Age > .85)
+            {
+                const bool bTestFall = FParse::Param(FCommandLine::Get(), TEXT("PackFall"));
+                if (bTestFall && Delta.Size2D() > 112)
+                {
+                    Self->AddMovementInput(Delta.GetSafeNormal2D());
+                    return;
+                }
+                if (Opponent->GetHealth() == 30 && Self->GetHealth() == ABackyardFighter::MaxHealth &&
+                    Self->GetAction().Action == EBackyardAction::Idle && Opponent->GetAction().Action == EBackyardAction::Idle)
+                {
+                    UE_LOG(LogTemp, Display, TEXT("BACKYARD_MOTION_OK Dodge Jab Heavy Kick Block Counter Recovery"));
+                    if (bTestFall)
+                    {
+                        Self->HeavyStrike();
+                        SmokeStepAt = Now;
+                        ++SmokeStep;
+                        return;
+                    }
+                }
+                else
+                {
+                    UE_LOG(LogTemp, Error, TEXT("Motion sequence failed, health=%d"), Opponent->GetHealth());
+                }
+                FPlatformMisc::RequestExit(false);
+            }
+            else if (SmokeStep == 14 && Age > 1.12) Capture(TEXT("MotionDown.png"));
+            else if (SmokeStep == 15 && Opponent->GetAction().Action == EBackyardAction::GetUp)
+                Capture(TEXT("MotionRise.png"));
+            else if (SmokeStep == 16 && Opponent->GetAction().Action == EBackyardAction::Idle)
+            {
+                UE_LOG(LogTemp, Display, TEXT("PACK_RECOVERY_OK"));
+                FPlatformMisc::RequestExit(false);
+            }
+            return;
+        }
+        if (bMetaHumanSmoke && SmokeStep == 1 && Match->IsFightActive())
+        {
+            const FVector Delta = Opponent->GetActorLocation() - Self->GetActorLocation();
+            if (Delta.SizeSquared2D() > FMath::Square(112.0f))
+            {
+                Self->AddMovementInput(Delta.GetSafeNormal2D());
+            }
+            else
+            {
+                Self->Kick();
+                if (Self->GetAction().Action == EBackyardAction::Kick)
+                {
+                    ++SmokeStep;
+                }
+            }
+        }
+        if (bMetaHumanSmoke && SmokeStep == 2 && Opponent->GetHealth() < ABackyardFighter::MaxHealth)
+        {
+            const FBackyardFighterArt& Frey = Self->GetFighterArt(SmokeFighter);
+            const FBackyardFighterArt& Edo = Opponent->GetFighterArt(SmokePartner);
+            if (Self->GetMesh()->GetSkeletalMeshAsset() == Frey.Mesh && Self->GetMesh()->bHiddenInGame &&
+                Opponent->GetMesh()->GetSkeletalMeshAsset() == Edo.Mesh && Frey.Locomotion && Edo.Locomotion)
+            {
+                FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("MetaHumanMatch.png"), true, false);
+                UE_LOG(LogTemp, Display, TEXT("BACKYARD_METAHUMAN_MATCH_OK Move Kick Hit Wardrobe"));
+                ++SmokeStep;
+            }
         }
         return;
     }
@@ -904,12 +1118,11 @@ void ABackyardPlayerController::TickGuardSmokeTest(ABackyardFighter& Self, ABack
         ++SmokeStep;
         return;
     }
-    UAnimSingleNodeInstance* SelfPlayback = Self.GetMesh()->GetSingleNodeInstance();
-    UAnimSingleNodeInstance* PartnerPlayback = Partner.GetMesh()->GetSingleNodeInstance();
+    auto* SelfPlayback = Cast<UBackyardFighterAnimInstance>(Self.GetMesh()->GetAnimInstance());
+    auto* PartnerPlayback = Cast<UBackyardFighterAnimInstance>(Partner.GetMesh()->GetAnimInstance());
     if (SmokeStep == 1 && Self.IsGuarding() && Partner.IsGuarding() && SelfPlayback && PartnerPlayback &&
-        GetNameSafe(SelfPlayback->GetCurrentAsset()) == TEXT("BB_Guard") &&
-        GetNameSafe(PartnerPlayback->GetCurrentAsset()) == TEXT("BB_Guard") &&
-        SelfPlayback->GetCurrentTime() > 0.32f && PartnerPlayback->GetCurrentTime() > 0.32f)
+        SelfPlayback->GetGuardClip() && PartnerPlayback->GetGuardClip() && Now > SmokeStepAt + .32 &&
+        SelfPlayback->GetGuardWeight() > .95f && PartnerPlayback->GetGuardWeight() > .95f)
     {
         if (FParse::Param(FCommandLine::Get(), TEXT("BackyardCaptureSmoke")))
         {
@@ -925,8 +1138,8 @@ void ABackyardPlayerController::TickGuardSmokeTest(ABackyardFighter& Self, ABack
         ++SmokeStep;
     }
     else if (SmokeStep == 3 && Now > SmokeStepAt + 0.23 && !Self.IsGuardHeld() && !Partner.IsGuardHeld() &&
-        SelfPlayback && PartnerPlayback && GetNameSafe(SelfPlayback->GetCurrentAsset()) == TEXT("BS_Idle_Walk_Run") &&
-        GetNameSafe(PartnerPlayback->GetCurrentAsset()) == TEXT("BS_Idle_Walk_Run"))
+        SelfPlayback && PartnerPlayback && SelfPlayback->GetGuardWeight() < .05f &&
+        PartnerPlayback->GetGuardWeight() < .05f)
     {
         if (FParse::Param(FCommandLine::Get(), TEXT("BackyardCaptureSmoke")))
         {
@@ -939,6 +1152,7 @@ void ABackyardPlayerController::TickGuardSmokeTest(ABackyardFighter& Self, ABack
 
 void ABackyardPlayerController::TickCounterSmokeTest(ABackyardFighter& Self, ABackyardFighter& Opponent)
 {
+    const ABackyardGameState* Match = GetWorld() ? GetWorld()->GetGameState<ABackyardGameState>() : nullptr;
     const bool bIdle = Self.GetAction().Action == EBackyardAction::Idle;
     if (Self.GetSlot() == 0)
     {
@@ -960,7 +1174,7 @@ void ABackyardPlayerController::TickCounterSmokeTest(ABackyardFighter& Self, ABa
         }
         else if (CombatSmokeStep == 2 && Opponent.GetHealth() == 81 &&
             Self.GetAction().Action == EBackyardAction::Kick &&
-            Self.GetAction().EndsAt - GetWorld()->GetTimeSeconds() <= 0.09)
+            Match && Self.GetAction().EndsAt - Match->GetServerWorldTimeSeconds() <= 0.09)
         {
             Self.LightStrike();
             ++CombatSmokeStep;

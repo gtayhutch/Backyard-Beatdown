@@ -4,6 +4,7 @@
 #include "Animation/BlendSpace.h"
 #include "BackyardCatalog.h"
 #include "BackyardFighter.h"
+#include "Components/ChildActorComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -12,6 +13,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Materials/MaterialInterface.h"
+#include "Presentation/FighterModularVisual.h"
 
 namespace
 {
@@ -49,8 +51,14 @@ namespace
         const FBackyardFighterArt& Art = GetDefault<ABackyardFighter>()->GetFighterArt(Index);
         if (Art.Mesh && Model->GetSkeletalMeshAsset() != Art.Mesh)
         {
+            const TArray<USceneComponent*> Attachments = Model->GetAttachChildren();
+            for (USceneComponent* Attachment : Attachments)
+            {
+                FighterModularVisual::Remove(Cast<UChildActorComponent>(Attachment));
+            }
+            Model->SetHiddenInGame(false, false);
             Model->SetSkeletalMeshAsset(Art.Mesh);
-            UAnimationAsset* Pose = Art.Guard;
+            UAnimationAsset* Pose = (bAnimate && Art.CombatIdle) ? Art.CombatIdle.Get() : Art.Guard.Get();
             if (!bAnimate && Art.Locomotion)
             {
                 Pose = Art.Locomotion;
@@ -61,6 +69,14 @@ namespace
                 Animation->SetPosition(bAnimate ? 0.04f : 0.35f, false);
                 Animation->SetBlendSpacePosition(FVector::ZeroVector);
                 Animation->SetPlaying(bAnimate);
+            }
+            if (UChildActorComponent* Visual = FighterModularVisual::Attach(*Model, Art.ModularVisualClass))
+            {
+                TInlineComponentArray<UPrimitiveComponent*> Parts(Visual->GetChildActor());
+                for (UPrimitiveComponent* Part : Parts)
+                {
+                    Part->SetLightingChannels(false, true, false);
+                }
             }
         }
     }

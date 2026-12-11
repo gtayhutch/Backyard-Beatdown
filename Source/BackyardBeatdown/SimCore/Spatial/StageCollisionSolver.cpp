@@ -252,6 +252,10 @@ FWallProximityResult FStageCollisionSolver::QueryWallProximity(const FBakedStage
     {
         return Result;
     }
+    const FFixedVec2 NormKnockback = KnockbackDir.GetNormalizedSafe();
+    const FFixed32 MaxNearDist = PushRadius + WallQueryMargin;
+    FWallProximityResult BestAligned;
+    FFixed32 BestAlignment;
     for (int32 Index = 0; Index < Stage.WallCount; ++Index)
     {
         if (IsBroken(BrokenWallMask, Index))
@@ -267,11 +271,28 @@ FWallProximityResult FStageCollisionSolver::QueryWallProximity(const FBakedStage
             Result.WallInwardNormal = Wall.InwardNormal;
             Result.Property = Wall.Property;
         }
+        if (Distance <= MaxNearDist)
+        {
+            const FFixed32 Alignment = NormKnockback.Dot(-Wall.InwardNormal);
+            if (Alignment > FFixed32{} && (BestAligned.SegmentIndex == -1 || Alignment > BestAlignment ||
+                (Alignment == BestAlignment && Distance < BestAligned.DistanceToWall)))
+            {
+                BestAligned.SegmentIndex = Index;
+                BestAligned.DistanceToWall = Distance;
+                BestAligned.WallInwardNormal = Wall.InwardNormal;
+                BestAligned.Property = Wall.Property;
+                BestAlignment = Alignment;
+            }
+        }
     }
-    Result.bNearWall = Result.SegmentIndex != -1 && Result.DistanceToWall <= PushRadius + WallQueryMargin;
+    if (BestAligned.SegmentIndex != -1)
+    {
+        Result = BestAligned;
+    }
+    Result.bNearWall = Result.SegmentIndex != -1 && Result.DistanceToWall <= MaxNearDist;
     if (Result.bNearWall)
     {
-        const FFixed32 Alignment = KnockbackDir.GetNormalizedSafe().Dot(-Result.WallInwardNormal);
+        const FFixed32 Alignment = NormKnockback.Dot(-Result.WallInwardNormal);
         if (Alignment > FFixed32{})
         {
             Result.ImpactType = Alignment >= FFixed32::FromRaw(707) ?

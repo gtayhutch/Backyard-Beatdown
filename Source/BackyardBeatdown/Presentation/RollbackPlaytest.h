@@ -25,6 +25,11 @@ public:
     void Tick(const FFrameInputPair& Inputs);
     void CaptureFeedback(const AFightingMatchManager& Match, const FMatchStateSnapshot& Previous);
     FString GetNetworkStats() const;
+    const FMatchStateSnapshot* GetConfirmedSnapshot() const
+    {
+        const int32 Confirmed = FirstSession.GetConfirmedFrame();
+        return Confirmed >= 0 ? FirstSession.GetWitnessState(Confirmed) : nullptr;
+    }
     static AFightingMatchManager* SpawnPeer(const AFightingMatchManager& Source);
     static FRollbackStressResult RunStressTest(const AFightingMatchManager& Source, int32 FrameCount, bool bInjectDesync = false);
 

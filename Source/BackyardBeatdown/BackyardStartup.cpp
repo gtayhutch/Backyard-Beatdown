@@ -57,7 +57,7 @@ namespace
                 FSlateGradientStop(FVector2f(Width, 0), FLinearColor(Ink.R, Ink.G, Ink.B, 0.09f))
             };
             FSlateDrawElement::MakeGradient(Elements, Layer, Geometry.ToPaintGeometry(),
-                MoveTemp(Stops), Orient_Horizontal);
+                MoveTemp(Stops), Orient_Vertical);
             return Layer;
         }
     };
@@ -152,14 +152,14 @@ namespace
             ];
     }
 
-    TSharedRef<SWidget> SelectionName(const TCHAR* Label, TAttribute<FText> Name, const FLinearColor& Color,
+    TSharedRef<SWidget> SelectionName(TAttribute<FText> Label, TAttribute<FText> Name, const FLinearColor& Color,
         EHorizontalAlignment Alignment)
     {
         const ETextJustify::Type Justification = Alignment == HAlign_Right ? ETextJustify::Right : ETextJustify::Left;
         return SNew(SVerticalBox)
             + SVerticalBox::Slot().AutoHeight().HAlign(Alignment)
             [
-                SNew(STextBlock).Text(FText::FromString(Label))
+                SNew(STextBlock).Text(MoveTemp(Label))
                 .Font(FCoreStyle::GetDefaultFontStyle("Bold", 12)).ColorAndOpacity(Color)
             ]
             + SVerticalBox::Slot().AutoHeight()
@@ -207,6 +207,7 @@ void ABackyardPlayerController::ShowSelection(EBackyardSelectionFlow Flow)
         }
     }
 
+    const TWeakObjectPtr<ABackyardPlayerController> WeakThis(this);
     const FSlateBrush* Solid = FCoreStyle::Get().GetBrush("WhiteBrush");
     TSharedRef<SVerticalBox> Actions = SNew(SVerticalBox);
     if (bSolo || bHosting)
@@ -217,7 +218,10 @@ void ABackyardPlayerController::ShowSelection(EBackyardSelectionFlow Flow)
             Arenas->AddSlot().FillWidth(1).Padding(0, 0, 5, 0)
             [
                 RosterOption(BackyardCatalog::ArenaNames[Index], FOnClicked::CreateUObject(this, &ThisClass::ChooseArena, Index),
-                    TAttribute<bool>::CreateLambda([this, Index]() { return SelectedArena == Index; }), RosterAmber)
+                    TAttribute<bool>::CreateLambda([WeakThis, Index]()
+                    {
+                        return WeakThis.IsValid() && WeakThis->SelectedArena == Index;
+                    }), RosterAmber)
             ];
         }
         Actions->AddSlot().AutoHeight().Padding(0, 0, 0, 5)
@@ -270,18 +274,28 @@ void ABackyardPlayerController::ShowSelection(EBackyardSelectionFlow Flow)
     {
         Content->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(45, 264, 0, 0)
         [
-            SelectionName(TEXT("YOU"), TAttribute<FText>::CreateLambda([this]()
+            SelectionName(TAttribute<FText>::CreateLambda([WeakThis]()
             {
-                return FText::FromString(FString(BackyardCatalog::FighterNames[SelectedFighter]).ToUpper());
+                const int32 Index = WeakThis.IsValid() ? WeakThis->SelectedFighter : 0;
+                return FText::FromString(FString(TEXT("YOU   /   ")) + BackyardCatalog::Styles[Index].Name);
+            }), TAttribute<FText>::CreateLambda([WeakThis]()
+            {
+                const int32 Index = WeakThis.IsValid() ? WeakThis->SelectedFighter : 0;
+                return FText::FromString(FString(BackyardCatalog::FighterNames[Index]).ToUpper());
             }), RosterAmber, HAlign_Left)
         ];
         if (bSolo)
         {
             Content->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0, 264, 45, 0)
             [
-                SelectionName(TEXT("CPU PARTNER"), TAttribute<FText>::CreateLambda([this]()
+                SelectionName(TAttribute<FText>::CreateLambda([WeakThis]()
+            {
+                const int32 Index = WeakThis.IsValid() ? WeakThis->SelectedPartner : 0;
+                return FText::FromString(FString(TEXT("CPU PARTNER   /   ")) + BackyardCatalog::Styles[Index].Name);
+            }), TAttribute<FText>::CreateLambda([WeakThis]()
                 {
-                    return FText::FromString(FString(BackyardCatalog::FighterNames[SelectedPartner]).ToUpper());
+                    const int32 Index = WeakThis.IsValid() ? WeakThis->SelectedPartner : 0;
+                    return FText::FromString(FString(BackyardCatalog::FighterNames[Index]).ToUpper());
                 }), RosterTeal, HAlign_Right)
             ];
         }
@@ -296,27 +310,31 @@ void ABackyardPlayerController::ShowSelection(EBackyardSelectionFlow Flow)
             Tabs->AddSlot().AutoWidth().Padding(0, 0, 4, 0)
             [
                 RosterOption(TEXT("Pick your fighter"), FOnClicked::CreateUObject(this, &ThisClass::SetSelectionSlot, false),
-                    TAttribute<bool>::CreateLambda([this]() { return !bSelectingPartner; }), RosterAmber)
+                    TAttribute<bool>::CreateLambda([WeakThis]() { return WeakThis.IsValid() && !WeakThis->bSelectingPartner; }), RosterAmber)
             ];
             Tabs->AddSlot().AutoWidth()
             [
                 RosterOption(TEXT("Pick CPU partner"), FOnClicked::CreateUObject(this, &ThisClass::SetSelectionSlot, true),
-                    TAttribute<bool>::CreateLambda([this]() { return bSelectingPartner; }), RosterTeal)
+                    TAttribute<bool>::CreateLambda([WeakThis]() { return WeakThis.IsValid() && WeakThis->bSelectingPartner; }), RosterTeal)
             ];
         }
         TSharedRef<SHorizontalBox> Cards = SNew(SHorizontalBox);
+        const TWeakObjectPtr<ABackyardSelectionStage> WeakStage(SelectionStage);
         for (int32 Index = 0; Index < BackyardCatalog::FighterCount; ++Index)
         {
-            const FSlateBrush* Portrait = SelectionStage ? SelectionStage->GetPortrait(Index) : nullptr;
             TSharedRef<SButton> Card = SNew(SButton).ButtonStyle(&ActionStyle(false))
                 .ContentPadding(0).HAlign(HAlign_Fill).VAlign(VAlign_Fill)
                 .OnClicked(FOnClicked::CreateUObject(this, &ThisClass::ChooseRosterFighter, Index))
                 [
                     SNew(SBorder).BorderImage(Solid).Padding(FMargin(2))
-                    .BorderBackgroundColor_Lambda([this, Index]()
+                    .BorderBackgroundColor_Lambda([WeakThis, Index]()
                     {
-                        const int32 Active = bSelectingPartner ? SelectedPartner : SelectedFighter;
-                        return Active == Index ? (bSelectingPartner ? RosterTeal : RosterAmber) : RosterSurface;
+                        if (!WeakThis.IsValid())
+                        {
+                            return RosterSurface;
+                        }
+                        const int32 Active = WeakThis->bSelectingPartner ? WeakThis->SelectedPartner : WeakThis->SelectedFighter;
+                        return Active == Index ? (WeakThis->bSelectingPartner ? RosterTeal : RosterAmber) : RosterSurface;
                     })
                     [
                         SNew(SVerticalBox)
@@ -326,13 +344,23 @@ void ABackyardPlayerController::ShowSelection(EBackyardSelectionFlow Flow)
                             [
                                 SNew(SOverlay)
                                 + SOverlay::Slot()[SNew(SColorBlock).Color(RosterSurface)]
-                                + SOverlay::Slot()[SNew(SImage).Image(Portrait)]
+                                + SOverlay::Slot()
+                                [
+                                    SNew(SImage).Image_Lambda([WeakStage, Index]()
+                                    {
+                                        return WeakStage.IsValid() ? WeakStage->GetPortrait(Index) : nullptr;
+                                    })
+                                ]
                                 + SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(7, 5)
                                 [
-                                    SNew(STextBlock).Text_Lambda([this, Index, bSolo]()
+                                    SNew(STextBlock).Text_Lambda([WeakThis, Index, bSolo]()
                                     {
-                                        const bool bYou = SelectedFighter == Index;
-                                        const bool bCpu = bSolo && SelectedPartner == Index;
+                                        if (!WeakThis.IsValid())
+                                        {
+                                            return FText::GetEmpty();
+                                        }
+                                        const bool bYou = WeakThis->SelectedFighter == Index;
+                                        const bool bCpu = bSolo && WeakThis->SelectedPartner == Index;
                                         return FText::FromString(bYou && bCpu ? TEXT("YOU + CPU") :
                                             bYou ? TEXT("YOU") : bCpu ? TEXT("CPU") : TEXT(""));
                                     })
@@ -517,7 +545,13 @@ void ABackyardPlayerController::ShowContentWarning()
 
 FReply ABackyardPlayerController::AcknowledgeWarning()
 {
-    GetGameInstance()->GetSubsystem<UBackyardStartupState>()->bWarningAcknowledged = true;
+    if (UGameInstance* GI = GetGameInstance())
+    {
+        if (UBackyardStartupState* StartupState = GI->GetSubsystem<UBackyardStartupState>())
+        {
+            StartupState->bWarningAcknowledged = true;
+        }
+    }
     ShowTitleMenu();
     return FReply::Handled();
 }

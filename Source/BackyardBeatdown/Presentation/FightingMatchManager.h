@@ -47,7 +47,11 @@ public:
     const FMatchStateSnapshot& GetCurrentSnapshot() const { return Simulation.GetCurrentSnapshot(); }
     const FMatchStateSnapshot& GetPreviousSnapshot() const { return PreviousSnapshot; }
     float GetRenderAlpha() const { return RenderAlpha; }
-    void SetDebugMovementInput(const FFrameInputPair& Inputs) { CurrentInputs = Inputs; }
+    void SetDebugMovementInput(const FFrameInputPair& Inputs)
+    {
+        CurrentInputs = Inputs;
+        bDebugInputOverride = true;
+    }
     const FBakedStage& GetBakedStage() const { return Simulation.GetStage(); }
     UFighterInputBridge* GetInputBridge() const { return InputBridge; }
     UFighterFeedbackComponent* GetFeedback() const { return Feedback; }
@@ -103,7 +107,9 @@ protected:
 
 private:
     friend class FRollbackPlaytest;
+    void ReadPlayerInput();
     void ReadDebugKeyboard();
+    void HandlePresentedEvent(const FHitPresentationEvent& Event);
     void DrawInputDebug();
     void UpdateWidgets();
 
@@ -135,6 +141,10 @@ private:
     uint8 PreviousStageDebugKeys = 0;
     bool bHasDebugSavedState = false;
     int32 LastInputDebugFrame = -1;
+    FDelegateHandle PresentedHandle;
+    bool bDebugInputOverride = false;
+    bool bLastHUDRage[2] = {false, false};
+    uint32 LastHUDResetSerial = 0;
 
     FFightingSimulation Simulation;
     FMatchStateSnapshot PreviousSnapshot{};

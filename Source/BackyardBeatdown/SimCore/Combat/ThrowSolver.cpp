@@ -10,12 +10,41 @@ namespace
 {
     void ResetFighter(FFighterSimState& Fighter, EFighterState State, int32 Stun = 0)
     {
-        FFighterStateMachine::EnterHitstun(Fighter, Stun);
+        const int32 EffectiveStun = State == EFighterState::ThrowBreak ? FMath::Max(1, Stun) : Stun;
+        FFighterStateMachine::EnterHitstun(Fighter, EffectiveStun);
         Fighter.CurrentState = State;
-        Fighter.StunRemainingFrames = Stun;
+        Fighter.StunRemainingFrames = EffectiveStun;
         Fighter.ActiveThrowID = -1;
         Fighter.HitPushVelocity = {};
         Fighter.ComboState = {};
+    }
+
+    FMoveRouteContext BuildMoveRouteContext(const FFighterSimState& Fighter)
+    {
+        FMoveRouteContext Context;
+        Context.ActiveStanceID = Fighter.ActiveStanceID;
+        Context.ActiveMoveID = Fighter.ActiveMoveID;
+        Context.StateFrame = Fighter.StateFrame;
+        if (Fighter.bIsBackturned)
+        {
+            Context.EntryContext = EEntryContext::Backturned;
+            return Context;
+        }
+        switch (Fighter.CurrentState)
+        {
+        case EFighterState::FullCrouch: Context.EntryContext = EEntryContext::FullCrouch; break;
+        case EFighterState::WhileStandingWindow: Context.EntryContext = EEntryContext::WhileStanding; break;
+        case EFighterState::SidestepLeft:
+        case EFighterState::SidestepRight:
+        case EFighterState::SidewalkLeft:
+        case EFighterState::SidewalkRight: Context.EntryContext = EEntryContext::Sidestep; break;
+        case EFighterState::WhileRunning:
+            Context.EntryContext = Fighter.ForwardRunFrames >= 18 ? EEntryContext::WhileRunning : EEntryContext::Standing;
+            break;
+        case EFighterState::Stance: Context.EntryContext = EEntryContext::Stance; break;
+        default: Context.EntryContext = EEntryContext::Standing; break;
+        }
+        return Context;
     }
 
     bool CanBeThrown(const FFighterSimState& Defender)
@@ -95,7 +124,7 @@ namespace
         return Throw.BreakButton;
     }
 
-    bool TryBreak(FThrowLockState& Lock, const FSimInputFrame& Input, int32 SimFrame, bool bFreezeProgress)
+    bool TryBreak(FThrowLockState& Lock, const FSimInputFrame& Input, bool bFreezeProgress)
     {
         if (Lock.bBreakFailed || Lock.EffectiveBreak == EThrowBreakButton::Unbreakable ||
             Lock.LockFrame == 0 || Lock.LockFrame > Lock.EffectiveBreakWindow)
@@ -109,7 +138,7 @@ namespace
                 return false;
             }
             Lock.bBreakAttempted = true;
-            Lock.FirstAttemptFrame = SimFrame;
+            Lock.FirstAttemptFrame = Lock.LockFrame;
         }
         if ((Lock.AttemptButtons & Input.ReleasedButtons) != 0)
         {
@@ -120,11 +149,11 @@ namespace
         const uint8 Attempt = Lock.AttemptButtons;
         if (Lock.EffectiveBreak == EThrowBreakButton::Both_12)
         {
-            if (SimFrame - Lock.FirstAttemptFrame <= 3 && Attempt == 3)
+            if (Lock.LockFrame - Lock.FirstAttemptFrame <= 3 && Attempt == 3)
             {
                 return true;
             }
-            const bool bExpired = SimFrame - Lock.FirstAttemptFrame >= 3 ||
+            const bool bExpired = Lock.LockFrame - Lock.FirstAttemptFrame >= 3 ||
                 (!bFreezeProgress && Lock.LockFrame == Lock.EffectiveBreakWindow);
             Lock.bBreakFailed = bExpired || Attempt == 0 || (Attempt & ~3u) != 0;
             return false;
@@ -165,7 +194,8 @@ bool FThrowSolver::TryStart(FMatchStateSnapshot& State, int32 FighterIndex, cons
     {
         return false;
     }
-    const FBakedMove* Alternative = Moveset.GetMove(FMoveRouter::ResolveMove(Moveset, {}, Fighter.InputBuffer).MoveID);
+    const FMoveRouteContext RouteContext = BuildMoveRouteContext(Fighter);
+    const FBakedMove* Alternative = Moveset.GetMove(FMoveRouter::ResolveMove(Moveset, RouteContext, Fighter.InputBuffer).MoveID);
     if (Axis.HorizontalDistance > Chosen->ThrowRange && Alternative &&
         Alternative->RequiredButtonMask == Chosen->RequiredButtonMask && Alternative->RequiredDirection == Chosen->RequiredDirection)
     {
@@ -184,15 +214,30 @@ void FThrowSolver::Tick(FMatchStateSnapshot& State, const FBakedMoveset (&Movese
     FThrowLockState& Lock = State.ThrowLock;
     if (Lock.bActive)
     {
+        if (Lock.AttackerIndex != 0 && Lock.AttackerIndex != 1)
+        {
+            ResetFighter(State.Fighters[0], EFighterState::Idle);
+            ResetFighter(State.Fighters[1], EFighterState::Idle);
+            Lock = {};
+            return;
+        }
         FFighterSimState& Attacker = State.Fighters[Lock.AttackerIndex];
         FFighterSimState& Defender = State.Fighters[1 - Lock.AttackerIndex];
-        const FBakedThrow& Throw = *Movesets[Lock.AttackerIndex].GetThrow(Lock.ThrowID);
+        const FBakedThrow* ThrowPtr = Movesets[Lock.AttackerIndex].GetThrow(Lock.ThrowID);
+        if (!ThrowPtr)
+        {
+            ResetFighter(Attacker, EFighterState::Idle);
+            ResetFighter(Defender, EFighterState::Idle);
+            Lock = {};
+            return;
+        }
+        const FBakedThrow& Throw = *ThrowPtr;
         Lock.LockFrame += !bFreezeProgress;
-        if (TryBreak(Lock, Defender.InputBuffer.GetFrame(), State.SimFrame, bFreezeProgress))
+        if (TryBreak(Lock, Defender.InputBuffer.GetFrame(), bFreezeProgress))
         {
             const FFixedVec2 Separation = Axes[Lock.AttackerIndex].ForwardAxis * FFixed32::FromInt(6);
             ResetFighter(Attacker, EFighterState::ThrowBreak, 22);
-            ResetFighter(Defender, EFighterState::ThrowBreak, 22 + Throw.BreakAttackerAdvantage);
+            ResetFighter(Defender, EFighterState::ThrowBreak, FMath::Max(1, 22 + Throw.BreakAttackerAdvantage));
             Attacker.HitPushVelocity = -Separation;
             Defender.HitPushVelocity = Separation;
             Lock = {};
@@ -224,13 +269,22 @@ void FThrowSolver::Tick(FMatchStateSnapshot& State, const FBakedMoveset (&Movese
     {
         return;
     }
+    bool bConnected[2] = {false, false};
+    const FBakedThrow* ConnectedThrow[2] = {nullptr, nullptr};
+    EThrowBreakButton Rules[2] = {};
+    bool bCounterThrows[2] = {false, false};
     for (int32 Index = 0; Index < 2; ++Index)
     {
         FFighterSimState& Attacker = State.Fighters[Index];
-        FFighterSimState& Defender = State.Fighters[1 - Index];
+        const FFighterSimState& Defender = State.Fighters[1 - Index];
         const FBakedThrow* Throw = Movesets[Index].GetThrow(Attacker.ActiveThrowID);
-        if (Attacker.CurrentState != EFighterState::ThrowStartup || !Throw)
+        if (Attacker.CurrentState != EFighterState::ThrowStartup)
         {
+            continue;
+        }
+        if (!Throw)
+        {
+            ResetFighter(Attacker, EFighterState::Idle);
             continue;
         }
         const int32 ActiveEnd = Throw->StartupFrames + Throw->ActiveFrames;
@@ -248,19 +302,40 @@ void FThrowSolver::Tick(FMatchStateSnapshot& State, const FBakedMoveset (&Movese
         {
             continue;
         }
-        const bool bCounterThrow = Defender.CurrentState == EFighterState::AttackStartup || FCombatResolutionSolver::IsArmored(Defender, Defense);
-        const EThrowBreakButton Rule = GetBreakRule(*Throw, Defender, Axes[1 - Index]);
+        bConnected[Index] = true;
+        ConnectedThrow[Index] = Throw;
+        bCounterThrows[Index] = Defender.CurrentState == EFighterState::AttackStartup || FCombatResolutionSolver::IsArmored(Defender, Defense);
+        Rules[Index] = GetBreakRule(*Throw, Defender, Axes[1 - Index]);
+    }
+    if (bConnected[0] && bConnected[1])
+    {
+        const FFixedVec2 Separation = Axes[0].ForwardAxis * FFixed32::FromInt(6);
+        ResetFighter(State.Fighters[0], EFighterState::ThrowBreak, 22);
+        ResetFighter(State.Fighters[1], EFighterState::ThrowBreak, 22);
+        State.Fighters[0].HitPushVelocity = -Separation;
+        State.Fighters[1].HitPushVelocity = Separation;
+        Lock = {};
+        return;
+    }
+    for (int32 Index = 0; Index < 2; ++Index)
+    {
+        if (!bConnected[Index] || !ConnectedThrow[Index])
+        {
+            continue;
+        }
+        const FBakedThrow* Throw = ConnectedThrow[Index];
+        const FCombatAxisFrame& Axis = Axes[Index];
         if (!SyncPair(State, Index, Stage, Axis.ForwardAxis, PushRadius))
         {
             continue;
         }
-        ResetFighter(Attacker, EFighterState::ThrowLocked);
-        ResetFighter(Defender, EFighterState::ThrowLocked);
+        ResetFighter(State.Fighters[Index], EFighterState::ThrowLocked);
+        ResetFighter(State.Fighters[1 - Index], EFighterState::ThrowLocked);
         Lock.AttackerIndex = Index;
         Lock.ThrowID = Throw->ThrowID;
         Lock.bActive = true;
-        Lock.EffectiveBreak = Rule;
-        Lock.EffectiveBreakWindow = bCounterThrow ? FMath::Min(14, Throw->BreakWindowFrames) : Throw->BreakWindowFrames;
+        Lock.EffectiveBreak = Rules[Index];
+        Lock.EffectiveBreakWindow = bCounterThrows[Index] ? FMath::Min(14, Throw->BreakWindowFrames) : Throw->BreakWindowFrames;
         break;
     }
 }

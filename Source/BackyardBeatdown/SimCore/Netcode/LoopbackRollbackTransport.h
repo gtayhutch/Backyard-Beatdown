@@ -16,6 +16,7 @@ class BACKYARDBEATDOWN_API FLoopbackRollbackTransport final : public IRollbackTr
 {
 public:
     explicit FLoopbackRollbackTransport(const FLoopbackNetworkConfig& InConfig = {});
+    ~FLoopbackRollbackTransport() override;
     FLoopbackRollbackTransport(const FLoopbackRollbackTransport&) = delete;
     FLoopbackRollbackTransport& operator=(const FLoopbackRollbackTransport&) = delete;
 

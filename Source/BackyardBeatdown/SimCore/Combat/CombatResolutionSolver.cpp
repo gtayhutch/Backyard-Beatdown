@@ -107,6 +107,7 @@ FResolvedFrameHits FCombatResolutionSolver::ResolveHits(FMatchStateSnapshot& Sta
     }
     const FFighterSimState AtContact[2] = {State.Fighters[0], State.Fighters[1]};
     int32 Rally[2]{};
+    bool bPendingHeatEngager[2] = {false, false};
     for (int32 Index = 0; Index < Contacts.Count; ++Index)
     {
         const FHitEvent& Hit = Contacts.Events[Index];
@@ -115,7 +116,7 @@ FResolvedFrameHits FCombatResolutionSolver::ResolveHits(FMatchStateSnapshot& Sta
         FFighterSimState& Attacker = State.Fighters[Hit.AttackerIndex];
         FFighterSimState& Defender = State.Fighters[Hit.DefenderIndex];
         const FBakedMove* Move = Movesets[Hit.AttackerIndex].GetMove(Hit.MoveID);
-        if (!Move || DefenderAtContact.Health <= 0)
+        if (!Move || Defender.Health <= 0)
         {
             continue;
         }
@@ -173,10 +174,9 @@ FResolvedFrameHits FCombatResolutionSolver::ResolveHits(FMatchStateSnapshot& Sta
             static_cast<int32>(FMath::Clamp<int64>(Scaled, 1, MAX_int32)) : 0, bAbsorbed, false);
         Rally[Hit.AttackerIndex] += 4;
         Result.Outcome = bAbsorbed ? EHitOutcome::PowerCrushAbsorbed : bCounter ? EHitOutcome::CounterHit : EHitOutcome::Hit;
-        if (State.MatchFlow.bEnabled && Move->bIsHeatEngager && !bAbsorbed && !AttackerAtContact.bUsingRageArt &&
-            FMatchFlowSolver::TryActivateHeat(Attacker, FMatchFlowSolver::HeatEngagerFrames))
+        if (State.MatchFlow.bEnabled && Move->bIsHeatEngager && !bAbsorbed && !AttackerAtContact.bUsingRageArt)
         {
-            Attacker.HeatDashFrames = 90;
+            bPendingHeatEngager[Hit.AttackerIndex] = true;
         }
         if (bOTG)
         {
@@ -237,6 +237,14 @@ FResolvedFrameHits FCombatResolutionSolver::ResolveHits(FMatchStateSnapshot& Sta
             Result.FrameAdvantage = Result.StunFrames - (Move->TotalFrames() - AttackerAtContact.StateFrame);
             FFighterStateMachine::EnterHitstun(Defender, Result.StunFrames, bCounter);
             Defender.HitPushVelocity = Direction * FFixed32::FromInt(5);
+        }
+    }
+    for (int32 Index = 0; Index < 2; ++Index)
+    {
+        if (bPendingHeatEngager[Index] && State.Fighters[Index].Health > 0 &&
+            FMatchFlowSolver::TryActivateHeat(State.Fighters[Index], FMatchFlowSolver::HeatEngagerFrames))
+        {
+            State.Fighters[Index].HeatDashFrames = 90;
         }
     }
     for (int32 FighterIndex = 0; FighterIndex < 2; ++FighterIndex)

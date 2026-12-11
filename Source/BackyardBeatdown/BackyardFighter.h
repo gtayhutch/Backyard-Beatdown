@@ -6,8 +6,10 @@
 
 class ABackyardGameState;
 class UAnimationAsset;
+class UAnimSequenceBase;
 class UBlendSpace;
 class USkeletalMesh;
+class UChildActorComponent;
 class USoundBase;
 struct FBackyardComboLink;
 
@@ -33,7 +35,8 @@ enum class EBackyardDodgeDirection : uint8
 {
     Back,
     Left,
-    Right
+    Right,
+    Forward
 };
 
 UENUM()
@@ -84,6 +87,9 @@ struct FBackyardActionState
 
     UPROPERTY()
     FName ComboStep;
+
+    UPROPERTY()
+    uint8 ReactionVariant = 0;
 };
 
 USTRUCT()
@@ -93,6 +99,9 @@ struct FBackyardFighterArt
 
     UPROPERTY()
     TObjectPtr<USkeletalMesh> Mesh;
+
+    UPROPERTY()
+    TSubclassOf<AActor> ModularVisualClass;
 
     UPROPERTY()
     TObjectPtr<UBlendSpace> Locomotion;
@@ -110,6 +119,27 @@ struct FBackyardFighterArt
     TObjectPtr<UAnimationAsset> Counter;
 
     UPROPERTY()
+    TObjectPtr<UAnimationAsset> CombatIdle;
+
+    UPROPERTY()
+    TArray<TObjectPtr<UAnimSequenceBase>> FightMovement;
+
+    UPROPERTY()
+    TObjectPtr<UAnimationAsset> ComboKick;
+
+    UPROPERTY()
+    TObjectPtr<UAnimationAsset> FistPose;
+
+    UPROPERTY()
+    TObjectPtr<UAnimationAsset> ComboStrike2;
+
+    UPROPERTY()
+    TObjectPtr<UAnimationAsset> ComboFinisher;
+
+    UPROPERTY()
+    TObjectPtr<UAnimationAsset> Signature;
+
+    UPROPERTY()
     TObjectPtr<UAnimationAsset> Guard;
 
     UPROPERTY()
@@ -122,16 +152,37 @@ struct FBackyardFighterArt
     TObjectPtr<UAnimationAsset> DodgeRight;
 
     UPROPERTY()
+    TObjectPtr<UAnimationAsset> DodgeForward;
+
+    UPROPERTY()
+    TObjectPtr<UAnimationAsset> DashForward;
+
+    UPROPERTY()
+    TObjectPtr<UAnimationAsset> CrouchIdle;
+
+    UPROPERTY()
+    TArray<TObjectPtr<UAnimationAsset>> CrouchDirections;
+
+    UPROPERTY()
     TObjectPtr<UAnimationAsset> LightReaction;
 
     UPROPERTY()
     TObjectPtr<UAnimationAsset> HeavyReaction;
 
     UPROPERTY()
+    TArray<TObjectPtr<UAnimationAsset>> LightReactions;
+
+    UPROPERTY()
+    TArray<TObjectPtr<UAnimationAsset>> HeavyReactions;
+
+    UPROPERTY()
     TObjectPtr<UAnimationAsset> BlockReaction;
 
     UPROPERTY()
     TObjectPtr<UAnimationAsset> Fall;
+
+    UPROPERTY()
+    TArray<TObjectPtr<UAnimationAsset>> Falls;
 
     UPROPERTY()
     TObjectPtr<UAnimationAsset> GetUp;
@@ -146,6 +197,7 @@ public:
     static constexpr int32 MaxHealth = 100;
 
     ABackyardFighter();
+    void BeginPlay() override;
     void Tick(float DeltaSeconds) override;
     void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
     void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -165,6 +217,16 @@ public:
         return bGuardHeld && (ActionState.Action == EBackyardAction::Idle ||
             ActionState.Action == EBackyardAction::BlockRecoil);
     }
+    bool IsSprintHeld() const { return bSprintHeld; }
+    bool IsSprinting() const
+    {
+        return bSprintHeld && !bCrouchHeld && !IsGuarding() && ActionState.Action == EBackyardAction::Idle;
+    }
+    bool IsCrouchHeld() const { return bCrouchHeld; }
+    bool IsCrouching() const
+    {
+        return bCrouchHeld && ActionState.Action == EBackyardAction::Idle && !IsGuarding();
+    }
     ABackyardFighter* GetOpponent() const;
     void ResetForRound(const FTransform& SpawnTransform, int32 FighterSlot);
 
@@ -172,8 +234,13 @@ public:
     void HeavyStrike();
     void Kick();
     void Dodge();
+    void DodgeDirection(EBackyardDodgeDirection Direction);
     void GuardDown();
     void GuardUp();
+    void SprintDown();
+    void SprintUp();
+    void CrouchDown();
+    void CrouchUp();
 
 private:
     void MoveRight(float Value);
@@ -187,14 +254,24 @@ private:
     void ServerSetGuard(bool bHeld);
 
     UFUNCTION(Server, Reliable)
+    void ServerSetSprint(bool bHeld);
+
+    UFUNCTION(Server, Reliable)
+    void ServerSetCrouch(bool bHeld);
+
+    UFUNCTION(Server, Reliable)
     void ServerDodge(EBackyardDodgeDirection Direction);
 
     UFUNCTION(NetMulticast, Unreliable)
     void PlayContactCue(bool bBlocked, bool bHeavy);
 
     void SetAction(EBackyardAction Action, double Now, double Duration,
-        EBackyardDodgeDirection Direction = EBackyardDodgeDirection::Back, FName ComboStep = NAME_None);
+        EBackyardDodgeDirection Direction = EBackyardDodgeDirection::Back, FName ComboStep = NAME_None,
+        uint8 ReactionVariant = 0);
     void StopDodgeMovement();
+    void ApplyCombatImpulse(const FVector& Velocity, float Duration);
+    void StopCombatImpulse();
+    void TriggerImpactFeel(bool bBlocked, bool bHeavy, bool bIsDefender);
     FName GetComboNode() const;
     void BeginStrike(EBackyardAction Action, double Now, const FBackyardComboLink* Link = nullptr);
     bool TryQueueCombo(EBackyardAction Input, double Now);
@@ -221,22 +298,22 @@ private:
     bool bGuardHeld = false;
 
     UPROPERTY(Replicated)
+    bool bSprintHeld = false;
+
+    UPROPERTY(Replicated)
+    bool bCrouchHeld = false;
+
+    UPROPERTY(Replicated)
     FBackyardActionState ActionState;
 
     UPROPERTY(Replicated)
     FBackyardComboFeedback ComboFeedback;
 
     UPROPERTY()
-    FBackyardFighterArt FirstFighterArt;
+    TArray<TObjectPtr<UObject>> PreloadedRosterAssets;
 
-    UPROPERTY()
-    FBackyardFighterArt SecondFighterArt;
-
-    UPROPERTY()
-    FBackyardFighterArt RangerArt;
-
-    UPROPERTY()
-    FBackyardFighterArt ScoutArt;
+    UPROPERTY(Transient)
+    TObjectPtr<UChildActorComponent> ModularVisual;
 
     UPROPERTY()
     TObjectPtr<USoundBase> HitSound;
@@ -256,7 +333,16 @@ private:
     double NextDodgeAt = 0;
     double GuardStartedAt = -100;
     uint16 DodgeMotionId = 0;
+    uint16 CombatMotionId = 0;
     FVector DodgeStartPosition = FVector::ZeroVector;
+    FName PresentedComboStep = NAME_None;
+    EBackyardAction PresentedAction = EBackyardAction::Idle;
     FVector2D BlendInput = FVector2D::ZeroVector;
+    FVector2D LastTapDir = FVector2D::ZeroVector;
+    double LastTapTime = -10.0;
+    bool bDoubleTapSprint = false;
+    bool bExplicitSprintHeld = false;
+    bool bWasMoveInputActive = false;
+    uint8 NextReactionVariant = 0;
     const FRotator BaseMeshRotation = FRotator(0, -90, 0);
 };

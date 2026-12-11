@@ -97,18 +97,31 @@ const UInputAction* UFighterInputBridge::GetAction(int32 FighterIndex, int32 Act
 
 void UFighterInputBridge::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-    if (InputController)
+    if (IsValid(InputController))
     {
-        InputController->PopInputComponent(ValueBindings);
-        ValueBindings->DestroyComponent();
+        if (IsValid(ValueBindings))
+        {
+            InputController->PopInputComponent(ValueBindings);
+        }
         if (UEnhancedInputLocalPlayerSubsystem* Subsystem =
             ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(InputController->GetLocalPlayer()))
         {
             for (UInputMappingContext* Context : Contexts)
             {
-                Subsystem->RemoveMappingContext(Context);
+                if (IsValid(Context))
+                {
+                    Subsystem->RemoveMappingContext(Context);
+                }
             }
         }
     }
+    if (IsValid(ValueBindings))
+    {
+        ValueBindings->DestroyComponent();
+    }
+    InputController = nullptr;
+    ValueBindings = nullptr;
+    Contexts.Reset();
+    Actions.Reset();
     Super::EndPlay(EndPlayReason);
 }

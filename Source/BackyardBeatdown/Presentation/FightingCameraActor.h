@@ -61,6 +61,7 @@ private:
     double BoomDistance = 0.0;
     float BaseFOV = 48.0f;
     bool bHasFrame = false;
+    uint32 LastVisualResetSerial = 0;
     FVector PendingLocationOffset = FVector::ZeroVector;
     FRotator PendingRotationOffset = FRotator::ZeroRotator;
     float PendingFOVOffset = 0.0f;

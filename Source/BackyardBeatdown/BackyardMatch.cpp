@@ -64,9 +64,13 @@ void ABackyardPracticeOpponent::SetBehavior(EBackyardPracticeBehavior NewBehavio
 {
     Behavior = NewBehavior;
     CurrentRound = 0;
+    ReleaseGuardAt = 0;
+    ReleaseCrouchAt = 0;
     if (ABackyardFighter* Fighter = Cast<ABackyardFighter>(GetPawn()))
     {
         Fighter->GuardUp();
+        Fighter->SprintUp();
+        Fighter->CrouchUp();
     }
 }
 
@@ -81,6 +85,8 @@ void ABackyardPracticeOpponent::Tick(float DeltaSeconds)
     }
     if (Behavior != EBackyardPracticeBehavior::Sparring)
     {
+        Fighter->SprintUp();
+        Fighter->CrouchUp();
         if (Behavior == EBackyardPracticeBehavior::Guarding && !Fighter->IsGuardHeld())
         {
             Fighter->GuardDown();
@@ -100,23 +106,48 @@ void ABackyardPracticeOpponent::Tick(float DeltaSeconds)
         NextMove = 0;
         NextMoveAt = Now + 0.65;
         ReleaseGuardAt = 0;
+        ReleaseCrouchAt = 0;
+        Fighter->SprintUp();
+        Fighter->CrouchUp();
     }
     if (ReleaseGuardAt > 0 && Now >= ReleaseGuardAt)
     {
         Fighter->GuardUp();
         ReleaseGuardAt = 0;
     }
+    if (ReleaseCrouchAt > 0 && Now >= ReleaseCrouchAt)
+    {
+        Fighter->CrouchUp();
+        ReleaseCrouchAt = 0;
+    }
     if (Fighter->GetAction().Action != EBackyardAction::Idle)
     {
+        Fighter->SprintUp();
         return;
     }
 
     const FVector TowardOpponent = Opponent->GetActorLocation() - Fighter->GetActorLocation();
     const FVector Direction = TowardOpponent.GetSafeNormal2D();
-    if (TowardOpponent.SizeSquared2D() > FMath::Square(120.0f))
+    const float DistSq = TowardOpponent.SizeSquared2D();
+    if (DistSq > FMath::Square(260.0f))
     {
-        Fighter->AddMovementInput(Direction, 0.72f);
+        Fighter->CrouchUp();
+        Fighter->SprintDown();
+        Fighter->AddMovementInput(Direction, 1.0f);
         return;
+    }
+
+    Fighter->SprintUp();
+    if (DistSq > FMath::Square(120.0f))
+    {
+        const FVector Right = Fighter->GetActorRightVector();
+        const FVector WeaveDir = (Direction + Right * FMath::Sin(Now * 1.4f) * 0.55f).GetSafeNormal2D();
+        Fighter->AddMovementInput(WeaveDir, 0.78f);
+        return;
+    }
+    if (ReleaseGuardAt <= 0 && ReleaseCrouchAt <= 0 && FMath::Abs(FMath::Sin(Now * 1.1f)) > 0.65f)
+    {
+        Fighter->AddMovementInput(Fighter->GetActorRightVector(), FMath::Sin(Now * 1.1f) > 0.0f ? 0.55f : -0.55f);
     }
     if (Now < NextMoveAt || FVector::DotProduct(Fighter->GetActorForwardVector(), Direction) < 0.8f)
     {
@@ -130,11 +161,18 @@ void ABackyardPracticeOpponent::Tick(float DeltaSeconds)
             Fighter->GuardDown();
             ReleaseGuardAt = Now + 0.65;
             break;
-        case 2: Fighter->HeavyStrike(); break;
-        case 3: Fighter->Dodge(); break;
+        case 2: Fighter->DodgeDirection(EBackyardDodgeDirection::Left); break;
+        case 3: Fighter->HeavyStrike(); break;
+        case 4:
+            Fighter->CrouchDown();
+            ReleaseCrouchAt = Now + 0.60;
+            break;
+        case 5: Fighter->DodgeDirection(EBackyardDodgeDirection::Right); break;
+        case 6: Fighter->Kick(); break;
+        case 7: Fighter->DodgeDirection(EBackyardDodgeDirection::Back); break;
     }
-    NextMove = (NextMove + 1) % 4;
-    NextMoveAt = Now + 1.35;
+    NextMove = (NextMove + 1) % 8;
+    NextMoveAt = Now + 1.25;
 }
 
 FTransform ABackyardGameMode::StartingTransform(int32 Slot) const
@@ -159,7 +197,10 @@ void ABackyardGameMode::PostLogin(APlayerController* NewPlayer)
     const int32 Slot = Players[0].IsValid() ? 1 : 0;
     if (Players[Slot].IsValid())
     {
-        GameSession->KickPlayer(NewPlayer, FText::FromString(TEXT("This match already has two players.")));
+        if (GameSession)
+        {
+            GameSession->KickPlayer(NewPlayer, FText::FromString(TEXT("This match already has two players.")));
+        }
         return;
     }
     Players[Slot] = NewPlayer;
@@ -188,8 +229,9 @@ bool ABackyardGameMode::IsSoloPracticeRequested() const
 
 bool ABackyardGameMode::ConfirmFighter(APlayerController* Player, int32 FighterIndex)
 {
+    const ABackyardGameState* Match = GetGameState<ABackyardGameState>();
     if (!Player || FighterIndex < 0 || FighterIndex >= BackyardCatalog::FighterCount ||
-        GetNetMode() == NM_Standalone || GetGameState<ABackyardGameState>()->GetPhase() != EBackyardPhase::Waiting)
+        GetNetMode() == NM_Standalone || !Match || Match->GetPhase() != EBackyardPhase::Waiting)
     {
         return false;
     }
@@ -244,9 +286,22 @@ bool ABackyardGameMode::StartSoloPractice(APlayerController* Player, int32 Fight
 void ABackyardGameMode::Logout(AController* Exiting)
 {
     Super::Logout(Exiting);
+    int32 ExitingSlot = INDEX_NONE;
     for (int32 Slot = 0; Slot < 2; ++Slot)
     {
         if (Players[Slot].Get() == Exiting)
+        {
+            ExitingSlot = Slot;
+            break;
+        }
+    }
+    if (ExitingSlot == INDEX_NONE)
+    {
+        return;
+    }
+    for (int32 Slot = 0; Slot < 2; ++Slot)
+    {
+        if (Slot == ExitingSlot)
         {
             Players[Slot].Reset();
             bReady[Slot] = false;
@@ -259,7 +314,10 @@ void ABackyardGameMode::Logout(AController* Exiting)
             }
         }
     }
-    GetGameState<ABackyardGameState>()->UpdateRound(EBackyardPhase::Waiting);
+    if (ABackyardGameState* Match = GetGameState<ABackyardGameState>())
+    {
+        Match->UpdateRound(EBackyardPhase::Waiting);
+    }
 }
 
 void ABackyardGameMode::PrepareRound()
@@ -279,7 +337,10 @@ void ABackyardGameMode::PrepareRound()
             return;
         }
     }
-    GetGameState<ABackyardGameState>()->UpdateRound(EBackyardPhase::Countdown, 3.0);
+    if (ABackyardGameState* Match = GetGameState<ABackyardGameState>())
+    {
+        Match->UpdateRound(EBackyardPhase::Countdown, 3.0);
+    }
 }
 
 void ABackyardGameMode::Tick(float DeltaSeconds)
@@ -315,7 +376,7 @@ void ABackyardGameMode::Tick(float DeltaSeconds)
 void ABackyardGameMode::FinishRound(int32 Winner)
 {
     ABackyardGameState* Match = GetGameState<ABackyardGameState>();
-    if (Match->GetPhase() == EBackyardPhase::Fight)
+    if (Match && Match->GetPhase() == EBackyardPhase::Fight)
     {
         Match->UpdateRound(EBackyardPhase::Result, 4.0, Winner);
     }

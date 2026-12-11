@@ -48,8 +48,5 @@ public:
     UPROPERTY(EditAnywhere, Category="Stage")
     FVector2D P2SpawnXY = FVector2D(150.0, 0.0);
 
-    UPROPERTY(EditAnywhere, Category="Stage")
-    TObjectPtr<UStageDataAsset> NextStageAfterBreak;
-
     bool Bake(FBakedStage& OutStage) const;
 };

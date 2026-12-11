@@ -10,6 +10,15 @@ FLoopbackRollbackTransport::FLoopbackRollbackTransport(const FLoopbackNetworkCon
     Inbox.Reserve(QueueCapacity);
 }
 
+FLoopbackRollbackTransport::~FLoopbackRollbackTransport()
+{
+    if (Peer)
+    {
+        Peer->Peer = nullptr;
+        Peer = nullptr;
+    }
+}
+
 void FLoopbackRollbackTransport::Connect(FLoopbackRollbackTransport& First, FLoopbackRollbackTransport& Second)
 {
     check(&First != &Second && !First.Peer && !Second.Peer);

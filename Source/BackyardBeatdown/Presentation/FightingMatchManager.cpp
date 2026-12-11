@@ -186,12 +186,20 @@ void AFightingMatchManager::BeginPlay()
     {
         RunSystem01DeterminismTest();
     }
-    bIsTrainingMode |= bEnableMatchFlow && FParse::Param(FCommandLine::Get(), TEXT("BackyardTraining"));
+    if (Feedback)
+    {
+        PresentedHandle = Feedback->OnPresented.AddUObject(this, &AFightingMatchManager::HandlePresentedEvent);
+    }
+    if (!bIsRollbackPeer)
+    {
+        bIsTrainingMode |= bEnableMatchFlow && FParse::Param(FCommandLine::Get(), TEXT("BackyardTraining"));
+    }
     if (bEnableMatchFlow || bIsTrainingMode)
     {
         Simulation.EnableMatchFlow(bIsTrainingMode);
         Simulation.SaveState(PreviousSnapshot);
     }
+    ++VisualResetSerial;
     if (bIsRollbackPeer)
     {
         SetActorTickEnabled(false);
@@ -205,6 +213,11 @@ void AFightingMatchManager::BeginPlay()
 
 void AFightingMatchManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    if (Feedback && PresentedHandle.IsValid())
+    {
+        Feedback->OnPresented.Remove(PresentedHandle);
+        PresentedHandle.Reset();
+    }
     RollbackPlaytest.Reset();
     if (RollbackPeer.IsValid() && EndPlayReason == EEndPlayReason::Destroyed)
     {
@@ -224,13 +237,15 @@ void AFightingMatchManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void AFightingMatchManager::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
+    ReadPlayerInput();
     if (bEnableDebugKeyboard)
     {
         ReadDebugKeyboard();
     }
     constexpr double MaxFrameTime = 6 * kFixedDeltaSeconds;
-    const float PresentationRate = IsRollbackActive() ? 1.0f : Feedback->ConsumeSimulationRate(DeltaTime);
-    Accumulator += bSimulationPaused ? 0.0 : FMath::Clamp(static_cast<double>(DeltaTime), 0.0, MaxFrameTime) * PresentationRate;
+    const double ClampedDelta = FMath::Clamp(static_cast<double>(DeltaTime), 0.0, MaxFrameTime);
+    const float PresentationRate = (bSimulationPaused || IsRollbackActive()) ? 1.0f : Feedback->ConsumeSimulationRate(static_cast<float>(ClampedDelta));
+    Accumulator += bSimulationPaused ? 0.0 : ClampedDelta * PresentationRate;
     while (Accumulator >= kFixedDeltaSeconds)
     {
         StepLocalFrame(CurrentInputs);
@@ -277,7 +292,27 @@ void AFightingMatchManager::UpdateWidgets()
     }
     if (CombatHUD)
     {
-        CombatHUD->UpdateFromViewModel(FHUDViewModel::FromSnapshot(GetCurrentSnapshot()));
+        const FMatchStateSnapshot& Snapshot = GetCurrentSnapshot();
+        CombatHUD->UpdateFromViewModel(FHUDViewModel::FromSnapshot(Snapshot));
+        if (LastHUDResetSerial != VisualResetSerial)
+        {
+            LastHUDResetSerial = VisualResetSerial;
+            bLastHUDRage[0] = Snapshot.Fighters[0].bInRage;
+            bLastHUDRage[1] = Snapshot.Fighters[1].bInRage;
+        }
+        const FMatchStateSnapshot* RageSnapshot = RollbackPlaytest ? RollbackPlaytest->GetConfirmedSnapshot() : &Snapshot;
+        if (RageSnapshot && !bTestMotion)
+        {
+            for (int32 Side = 0; Side < 2; ++Side)
+            {
+                const bool bInRage = RageSnapshot->Fighters[Side].bInRage;
+                if (bInRage && !bLastHUDRage[Side])
+                {
+                    CombatHUD->ShowCalloutBanner(Side, FText::FromString(TEXT("RAGE")));
+                }
+                bLastHUDRage[Side] = bInRage;
+            }
+        }
     }
     if (bIsTrainingMode && !TrainingOverlay)
     {
@@ -295,18 +330,14 @@ void AFightingMatchManager::UpdateWidgets()
     }
 }
 
-void AFightingMatchManager::ReadDebugKeyboard()
+void AFightingMatchManager::ReadPlayerInput()
 {
-    APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+    APlayerController* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
     if (!Controller)
     {
         return;
     }
-    const auto ReadKey = [Controller](const FKey& Key, EMovementInput Input)
-    {
-        return Controller->IsInputKeyDown(Key) ? static_cast<uint16>(Input) : uint16{};
-    };
-    if (bEnableFighterInput && InputBridge->Install(*Controller))
+    if (bEnableFighterInput && !bDebugInputOverride && InputBridge->Install(*Controller))
     {
         CurrentInputs = InputBridge->ReadInput();
         if (bEnableMatchFlow || bIsTrainingMode)
@@ -328,16 +359,6 @@ void AFightingMatchManager::ReadDebugKeyboard()
             }
         }
     }
-    else
-    {
-        CurrentInputs.bScreenRelative = false;
-        CurrentInputs.PlayerInput[0] = ReadKey(EKeys::W, EMovementInput::Forward) |
-            ReadKey(EKeys::S, EMovementInput::Back) | ReadKey(EKeys::Q, EMovementInput::Left) |
-            ReadKey(EKeys::E, EMovementInput::Right) | ReadKey(EKeys::LeftShift, EMovementInput::DashForward) |
-            ReadKey(EKeys::LeftAlt, EMovementInput::Backdash) | ReadKey(EKeys::C, EMovementInput::Crouch) |
-            ReadKey(EKeys::SpaceBar, EMovementInput::Jump);
-    }
-
     if (Controller->WasInputKeyJustPressed(EKeys::F1))
     {
         SetDebugBoxes(!bDrawSpatialDebug);
@@ -345,6 +366,28 @@ void AFightingMatchManager::ReadDebugKeyboard()
     if (bIsTrainingMode)
     {
         TrainingMode->ReadControls(*Controller);
+    }
+}
+
+void AFightingMatchManager::ReadDebugKeyboard()
+{
+    APlayerController* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+    if (!Controller)
+    {
+        return;
+    }
+    if (!bEnableFighterInput && !bDebugInputOverride)
+    {
+        const auto ReadKey = [Controller](const FKey& Key, EMovementInput Input)
+        {
+            return Controller->IsInputKeyDown(Key) ? static_cast<uint16>(Input) : uint16{};
+        };
+        CurrentInputs.bScreenRelative = false;
+        CurrentInputs.PlayerInput[0] = ReadKey(EKeys::W, EMovementInput::Forward) |
+            ReadKey(EKeys::S, EMovementInput::Back) | ReadKey(EKeys::Q, EMovementInput::Left) |
+            ReadKey(EKeys::E, EMovementInput::Right) | ReadKey(EKeys::LeftShift, EMovementInput::DashForward) |
+            ReadKey(EKeys::LeftAlt, EMovementInput::Backdash) | ReadKey(EKeys::C, EMovementInput::Crouch) |
+            ReadKey(EKeys::SpaceBar, EMovementInput::Jump);
     }
     if (IsRollbackActive())
     {
@@ -491,26 +534,6 @@ void AFightingMatchManager::StepSimulation(const FFrameInputPair& Inputs, bool b
     {
         PresentationBus.RecordFrame(*this, PreviousSnapshot, bIsResimulating);
     }
-    if (!bIsResimulating && CombatHUD)
-    {
-        for (int32 Side = 0; Side < 2; ++Side)
-        {
-            if (GetCurrentSnapshot().Fighters[Side].bInRage && !PreviousSnapshot.Fighters[Side].bInRage)
-            {
-                CombatHUD->ShowCalloutBanner(Side, FText::FromString(TEXT("RAGE")));
-            }
-        }
-        const FResolvedFrameHits& Hits = GetResolvedHits();
-        for (int32 Index = 0; Index < Hits.Count; ++Index)
-        {
-            const FResolvedHitResult& Hit = Hits.Hits[Index];
-            if (Hit.bWallSplat || Hit.Outcome == EHitOutcome::CounterHit)
-            {
-                CombatHUD->ShowCalloutBanner(Hit.Hit.AttackerIndex,
-                    FText::FromString(Hit.bWallSplat ? TEXT("WALL SPLAT") : TEXT("COUNTER HIT")));
-            }
-        }
-    }
     if (bDrawSpatialDebug && !bIsResimulating && GEngine)
     {
         const FResolvedFrameHits& Hits = GetResolvedHits();
@@ -648,12 +671,29 @@ void AFightingMatchManager::SetSimulationPaused(bool bPause)
     }
 }
 
+void AFightingMatchManager::HandlePresentedEvent(const FHitPresentationEvent& Event)
+{
+    if (!CombatHUD || bTestMotion)
+    {
+        return;
+    }
+    if (Event.Type == EHitPresentationType::WallSplat)
+    {
+        CombatHUD->ShowCalloutBanner(Event.AttackerIndex, FText::FromString(TEXT("WALL SPLAT")));
+    }
+    else if (Event.Type == EHitPresentationType::CounterHit)
+    {
+        CombatHUD->ShowCalloutBanner(Event.AttackerIndex, FText::FromString(TEXT("COUNTER HIT")));
+    }
+}
+
 void AFightingMatchManager::StepPausedFrame()
 {
     if (!bSimulationPaused)
     {
         return;
     }
+    ReadPlayerInput();
     if (bEnableDebugKeyboard)
     {
         ReadDebugKeyboard();
