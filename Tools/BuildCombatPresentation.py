@@ -48,12 +48,12 @@ def build():
     if not moveset:
         raise RuntimeError("Run BuildCombatMoveset.py before adding its presentation.")
 
-    ranger_heavy = load(f"{FIGHTERS}/Ranger/Animation/MM_ChargedAttack")
-    advancing_path = f"{FOLDER}/AS_Ranger_AdvancingHeavy"
+    first_heavy = load(f"{FIGHTERS}/Bubba2/Animation/MM_ChargedAttack")
+    advancing_path = f"{FOLDER}/AS_Bubba2_AdvancingHeavy"
     if assets.does_asset_exist(advancing_path):
         advancing = load(advancing_path)
     else:
-        advancing = assets.duplicate_asset(ranger_heavy.get_path_name(), advancing_path)
+        advancing = assets.duplicate_asset(first_heavy.get_path_name(), advancing_path)
         if not advancing:
             raise RuntimeError("Unable to duplicate the advancing attack.")
         options = unreal.AnimPoseEvaluationOptions()
@@ -80,34 +80,39 @@ def build():
     state_tracks = {
         "WALK_FORWARD": "Animation/MF_Unarmed_Walk_Fwd", "WALK_BACKWARD": "Animation/MF_Unarmed_Walk_Bwd",
         "DASH_FORWARD": "Animation/MF_Unarmed_Jog_Fwd", "WHILE_RUNNING": "Animation/MF_Unarmed_Jog_Fwd",
-        "BACKDASH": "Combat/BB_DodgeBack", "SIDESTEP_LEFT": "Combat/BB_DodgeLeft",
-        "SIDESTEP_RIGHT": "Combat/BB_DodgeRight", "SIDEWALK_LEFT": "Animation/MF_Unarmed_Walk_Left",
-        "SIDEWALK_RIGHT": "Animation/MF_Unarmed_Walk_Right", "CROUCH_TRANSITION": "Combat/BB_Guard",
-        "FULL_CROUCH": "Combat/BB_Guard", "WHILE_STANDING_WINDOW": "Combat/BB_Guard",
-        "BLOCKSTUN_HIGH_MID": "Combat/BB_BlockReaction", "BLOCKSTUN_LOW": "Combat/BB_BlockReaction",
-        "HITSTUN": "Combat/BB_LightReaction", "COUNTER_HIT_STUN": "Combat/BB_HeavyReaction",
-        "AIRBORNE_LAUNCH": "Combat/BB_Knockdown", "TORNADO_SPIN": "Combat/BB_Knockdown",
-        "JUMP": "Combat/BB_GetUp", "WALL_SPLAT": "Combat/BB_HeavyReaction",
-        "GROUNDED": "Combat/BB_Knockdown", "WAKEUP": "Combat/BB_GetUp",
-        "THROW_STARTUP": "Combat/MM_Attack_02", "THROW_LOCKED": "Combat/BB_HeavyReaction",
-        "THROW_BREAK": "Combat/BB_DodgeBack",
+        "BACKDASH": "A_Dodge_B", "SIDESTEP_LEFT": "A_Dodge_L",
+        "SIDESTEP_RIGHT": "A_Dodge_R", "SIDEWALK_LEFT": "Animation/MF_Unarmed_Walk_Left",
+        "SIDEWALK_RIGHT": "Animation/MF_Unarmed_Walk_Right", "CROUCH_TRANSITION": "A_Block_Idle",
+        "FULL_CROUCH": "A_Block_Idle", "WHILE_STANDING_WINDOW": "A_Block_Idle",
+        "BLOCKSTUN_HIGH_MID": "A_BlockHit_F_IP", "BLOCKSTUN_LOW": "A_BlockHit_F_IP",
+        "HITSTUN": "A_HitHead_F_IP", "COUNTER_HIT_STUN": "A_HitBody_F_IP",
+        "AIRBORNE_LAUNCH": "A_FallBack", "TORNADO_SPIN": "A_FallBack",
+        "JUMP": "A_StandUp_Back", "WALL_SPLAT": "A_HitBody_F_IP",
+        "GROUNDED": "A_FallBack", "WAKEUP": "A_StandUp_Back",
+        "THROW_STARTUP": "A_PunchHead_R_IP", "THROW_LOCKED": "A_HitBody_F_IP",
+        "THROW_BREAK": "A_Dodge_B",
     }
-    move_tracks = ["Animation/MM_Attack_01", "Combat/MM_Attack_02", "Combat/BB_LowKick", "Combat/MM_Attack_02",
-                   "Combat/BB_LowKick", "Combat/BB_LowKick", "Animation/MM_ChargedAttack", "Animation/MM_ChargedAttack",
-                   "Combat/BB_LowKick", "Combat/BB_LowKick", "Combat/BB_LowKick", "Combat/BB_LowKick", "Combat/BB_LowKick"]
+    move_tracks = ["Animation/MM_Attack_01", "A_PunchHead_R_IP", "A_LowKick_R", "A_PunchHead_R_IP",
+                   "A_LowKick_R", "A_LowKick_R", "Animation/MM_ChargedAttack", "Animation/MM_ChargedAttack",
+                   "A_LowKick_R", "A_LowKick_R", "A_LowKick_R", "A_LowKick_R", "A_LowKick_R"]
     roster = [
-        ("Ranger", "/Game/Man/Mesh/Full/SK_Man_Full_03"),
-        ("Scout", "/Game/Adventures_woman/Mesh/Adventures_woman/Mesh_UE5/Full/SK_UE5_Adventures_woman_Full_01"),
+        ("Bubba2", f"{FIGHTERS}/Bubba2/SK_Bubba2"),
+        ("Liberal", f"{FIGHTERS}/Liberal/SK_Liberal"),
     ]
     for index, (name, mesh_path) in enumerate(roster):
         folder = f"{FIGHTERS}/{name}"
+        def track_asset(track):
+            if track.startswith("A_"):
+                return load(f"{FIGHTERS}/FightPack/{name}/{track}")
+            return load(f"{folder}/{track}")
+
         set_name = f"DA_CombatAnimSet_{name}"
         anim_set = assets.load_asset(f"{FOLDER}/{set_name}") if assets.does_asset_exist(f"{FOLDER}/{set_name}") else None
         if not anim_set:
             factory = unreal.DataAssetFactory()
             factory.set_editor_property("data_asset_class", unreal.FighterAnimSetDataAsset)
             anim_set = tools.create_asset(set_name, FOLDER, unreal.FighterAnimSetDataAsset, factory)
-        states = {getattr(fighter_state, state): load(f"{folder}/{track}") for state, track in state_tracks.items()}
+        states = {getattr(fighter_state, state): track_asset(track) for state, track in state_tracks.items()}
         states[fighter_state.IDLE] = load(f"{folder}/Animation/MM_Idle")
         fall = states[fighter_state.GROUNDED]
         states[fighter_state.STANCE] = states[fighter_state.IDLE]
@@ -124,7 +129,7 @@ def build():
             unreal.WakeupOption.SIDE_ROLL_LEFT: states[fighter_state.SIDESTEP_LEFT],
             unreal.WakeupOption.SIDE_ROLL_RIGHT: states[fighter_state.SIDESTEP_RIGHT],
         })
-        animations = {move_id: load(f"{folder}/{track}") for move_id, track in enumerate(move_tracks)}
+        animations = {move_id: track_asset(track) for move_id, track in enumerate(move_tracks)}
         if index == 0:
             animations[7] = advancing
         anim_set.set_editor_property("move_animations", animations)
@@ -146,7 +151,7 @@ def build():
 
         if index == 0:
             for move_id, move in enumerate(moveset.get_editor_property("moves")):
-                if move_id in animations and not move.get_editor_property("anim_sequence"):
+                if move_id in animations and move.get_editor_property("anim_sequence") != animations[move_id]:
                     move.set_editor_property("anim_sequence", animations[move_id])
                     save(move)
                 if move_id in (0, 7) and move.get_editor_property("hitstop_frames") == 8:

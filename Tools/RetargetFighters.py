@@ -97,5 +97,5 @@ def retarget(name, target_path):
 
 
 if __name__ == "__main__":
-    retarget("Bubba", "/Game/Handyman/Meshes/Full_bodies/SK_Handyman_full_ver2")
-    retarget("Survival", "/Game/Survival_Character/Meshes/SK_Survival_Character")
+    for name in ("Bubba2", "Liberal", "Latino", "Gopnik"):
+        retarget(name, f"{TARGET_ROOT}/{name}/SK_{name}")

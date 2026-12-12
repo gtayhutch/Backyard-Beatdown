@@ -19,12 +19,8 @@ SOURCE = f"{BASE}/Anims/CombatFeedback"
 assets = unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 poses = unreal.AnimPoseExtensions
-ROSTER = (
-    ("Survival", "/Game/Survival_Character/Meshes/SK_Survival_Character"),
-    ("Bubba", "/Game/Handyman/Meshes/Full_bodies/SK_Handyman_full_ver2"),
-    ("Ranger", "/Game/Man/Mesh/Full/SK_Man_Full_03"),
-    ("Scout", "/Game/Adventures_woman/Mesh/Adventures_woman/Mesh_UE5/Full/SK_UE5_Adventures_woman_Full_01"),
-)
+ROSTER = tuple((name, f"{FIGHTERS}/{name}/SK_{name}")
+               for name in ("Bubba2", "Liberal", "Latino", "Gopnik"))
 
 
 def load(path):

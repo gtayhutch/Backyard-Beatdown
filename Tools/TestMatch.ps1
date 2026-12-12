@@ -116,7 +116,7 @@ try {
             }
             Start-Sleep -Milliseconds 350
         }
-        "PASS. The remote Ranger landed three routes, and both players saw matching damage and block or miss feedback. Logs: $logFolder"
+        "PASS. The remote fighter landed three routes, and both players saw matching damage and block or miss feedback. Logs: $logFolder"
         return
     }
     while (!(Has-Marker $hostLog 'BACKYARD_SMOKE_OK Slot=0 Rematch=2') -or

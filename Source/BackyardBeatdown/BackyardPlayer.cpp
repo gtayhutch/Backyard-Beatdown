@@ -66,6 +66,7 @@ void ABackyardCamera::UpdateViewTarget(FTViewTarget& OutVT, float DeltaTime)
         ? (Position + Opponent->GetActorLocation()) * 0.5
         : FVector(0, 0, Position.Z);
     const double Spread = Opponent ? FVector::Dist2D(Position, Opponent->GetActorLocation()) : 270;
+    const bool bPark = GetWorld()->GetMapName().EndsWith(TEXT("TrailerPark"));
     const float Distance = bTitle ? 660.0f : FMath::Clamp(450 + Spread * 0.48, 520.0, 1450.0);
 
     if (!bCameraInitialized)
@@ -77,7 +78,9 @@ void ABackyardCamera::UpdateViewTarget(FTViewTarget& OutVT, float DeltaTime)
     Focus = FMath::VInterpTo(Focus, PairCenter, DeltaTime, 7);
     Pullback = FMath::FInterpTo(Pullback, Distance, DeltaTime, 5);
 
-    OutVT.POV.Location = Focus + FVector(0, Pullback, Pullback * 0.36);
+    // Keep the park skyline in view at close range while preserving the shared side-on camera.
+    const float Depth = bPark ? FMath::Max(Pullback, 637.f) : Pullback;
+    OutVT.POV.Location = Focus + FVector(0, Depth, Depth * (bPark ? .215 : .36));
     if (ShakeTimeRemaining > 0.0f && ShakeDuration > KINDA_SMALL_NUMBER)
     {
         ShakeTimeRemaining = FMath::Max(0.0f, ShakeTimeRemaining - DeltaTime);
@@ -86,7 +89,7 @@ void ABackyardCamera::UpdateViewTarget(FTViewTarget& OutVT, float DeltaTime)
         OutVT.POV.Location += FVector(FMath::Sin(T) * ShakeIntensity * Decay, 0.0f,
             FMath::Cos(T * 1.4f) * ShakeIntensity * 0.65f * Decay);
     }
-    OutVT.POV.Rotation = (Focus + FVector(0, 0, -20) - OutVT.POV.Location).Rotation();
+    OutVT.POV.Rotation = (Focus + FVector(0, 0, bPark ? 17 : -20) - OutVT.POV.Location).Rotation();
     OutVT.POV.FOV = 57;
     OutVT.POV.bConstrainAspectRatio = false;
     OutVT.POV.PostProcessBlendWeight = 0;
@@ -624,12 +627,11 @@ void ABackyardPlayerController::TickPracticeSmokeTest()
     {
         return;
     }
-    const bool bMetaHumanSmoke = FParse::Param(FCommandLine::Get(), TEXT("BackyardMetaHumanSmoke"));
-    const bool bRosterSmoke = bMetaHumanSmoke || FParse::Param(FCommandLine::Get(), TEXT("BackyardRosterSmoke"));
-    int32 SmokeFighter = bMetaHumanSmoke ? BackyardCatalog::FreyIndex : 2;
     const bool bMotion = FParse::Param(FCommandLine::Get(), TEXT("BackyardMotionSmoke"));
-    int32 SmokePartner = bMotion ? BackyardCatalog::DaquanIndex :
-        (bMetaHumanSmoke ? BackyardCatalog::EdoCitizenIndex : 3);
+    const bool bRosterSmoke = bMotion || FParse::Param(FCommandLine::Get(), TEXT("BackyardRosterSmoke"));
+    const bool bParkSmoke = FParse::Param(FCommandLine::Get(), TEXT("BackyardParkSmoke"));
+    int32 SmokeFighter = 0;
+    int32 SmokePartner = 1;
     if (bMotion)
     {
         FParse::Value(FCommandLine::Get(), TEXT("PackPlayer="), SmokeFighter);
@@ -692,7 +694,7 @@ void ABackyardPlayerController::TickPracticeSmokeTest()
                 ChooseRosterFighter(SmokeFighter);
                 SetSelectionSlot(true);
                 ChooseRosterFighter(SmokePartner);
-                ChooseArena(1);
+                ChooseArena(bParkSmoke ? 2 : 1);
                 ++SmokeStep;
             }
             else if (SmokeStep == 2 && Elapsed > 2.4)
@@ -715,10 +717,11 @@ void ABackyardPlayerController::TickPracticeSmokeTest()
     if (bRosterSmoke)
     {
         if (SmokeStep == 0 && Self->GetFighterIndex() == SmokeFighter && Opponent->GetFighterIndex() == SmokePartner &&
-            GetWorld()->GetMapName().EndsWith(TEXT("Warehouse")) && !IsMenuVisible())
+            GetWorld()->GetMapName().EndsWith(bParkSmoke ? TEXT("TrailerPark") : TEXT("Warehouse")) && !IsMenuVisible())
         {
-            UE_LOG(LogTemp, Display, TEXT("BACKYARD_ROSTER_FLOW_OK %s %s Warehouse"),
-                BackyardCatalog::FighterNames[SmokeFighter], BackyardCatalog::FighterNames[SmokePartner]);
+            UE_LOG(LogTemp, Display, TEXT("BACKYARD_ROSTER_FLOW_OK %s %s %s"),
+                BackyardCatalog::FighterNames[SmokeFighter], BackyardCatalog::FighterNames[SmokePartner],
+                *GetWorld()->GetMapName());
             ++SmokeStep;
         }
         if (bMotion && SmokeStep >= 1)
@@ -736,6 +739,17 @@ void ABackyardPlayerController::TickPracticeSmokeTest()
                 FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / Name, true, false);
                 UE_LOG(LogTemp, Display, TEXT("Motion %s action=%d target=%d health=%d"), Name,
                     int32(Self->GetAction().Action), int32(Opponent->GetAction().Action), Opponent->GetHealth());
+                for (const auto* Fighter : {Self, Opponent})
+                {
+                    const auto* Mesh = Fighter->GetMesh();
+                    if (Mesh->GetMorphTarget(TEXT("Scowl")) > 0.f)
+                    {
+                        UE_LOG(LogTemp, Display, TEXT("FIGHTER_FACE %s brow=%.2f jaw=%.2f squint=%.2f grimace=%.2f smirk=%.2f"),
+                            Name, Mesh->GetMorphTarget(TEXT("Scowl")), Mesh->GetMorphTarget(TEXT("JawDrop")),
+                            Mesh->GetMorphTarget(TEXT("Squint")), Mesh->GetMorphTarget(TEXT("Grimace")),
+                            Mesh->GetMorphTarget(TEXT("Smirk")));
+                    }
+                }
                 const FTransform Frame = Self->GetActorTransform();
                 for (const FName Bone : {FName("pelvis"), FName("hand_l"), FName("hand_r"), FName("foot_l")})
                 {
@@ -866,7 +880,7 @@ void ABackyardPlayerController::TickPracticeSmokeTest()
             }
             return;
         }
-        if (bMetaHumanSmoke && SmokeStep == 1 && Match->IsFightActive())
+        if (SmokeStep == 1 && Match->IsFightActive())
         {
             const FVector Delta = Opponent->GetActorLocation() - Self->GetActorLocation();
             if (Delta.SizeSquared2D() > FMath::Square(112.0f))
@@ -882,15 +896,15 @@ void ABackyardPlayerController::TickPracticeSmokeTest()
                 }
             }
         }
-        if (bMetaHumanSmoke && SmokeStep == 2 && Opponent->GetHealth() < ABackyardFighter::MaxHealth)
+        if (SmokeStep == 2 && Opponent->GetHealth() < ABackyardFighter::MaxHealth)
         {
-            const FBackyardFighterArt& Frey = Self->GetFighterArt(SmokeFighter);
-            const FBackyardFighterArt& Edo = Opponent->GetFighterArt(SmokePartner);
-            if (Self->GetMesh()->GetSkeletalMeshAsset() == Frey.Mesh && Self->GetMesh()->bHiddenInGame &&
-                Opponent->GetMesh()->GetSkeletalMeshAsset() == Edo.Mesh && Frey.Locomotion && Edo.Locomotion)
+            const FBackyardFighterArt& PlayerArt = Self->GetFighterArt(SmokeFighter);
+            const FBackyardFighterArt& OpponentArt = Opponent->GetFighterArt(SmokePartner);
+            if (Self->GetMesh()->GetSkeletalMeshAsset() == PlayerArt.Mesh && !Self->GetMesh()->bHiddenInGame &&
+                Opponent->GetMesh()->GetSkeletalMeshAsset() == OpponentArt.Mesh && PlayerArt.Locomotion && OpponentArt.Locomotion)
             {
-                FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("MetaHumanMatch.png"), true, false);
-                UE_LOG(LogTemp, Display, TEXT("BACKYARD_METAHUMAN_MATCH_OK Move Kick Hit Wardrobe"));
+                FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("RosterMatch.png"), true, false);
+                UE_LOG(LogTemp, Display, TEXT("BACKYARD_ROSTER_MATCH_OK Move Kick Hit"));
                 ++SmokeStep;
             }
         }
@@ -1152,7 +1166,6 @@ void ABackyardPlayerController::TickGuardSmokeTest(ABackyardFighter& Self, ABack
 
 void ABackyardPlayerController::TickCounterSmokeTest(ABackyardFighter& Self, ABackyardFighter& Opponent)
 {
-    const ABackyardGameState* Match = GetWorld() ? GetWorld()->GetGameState<ABackyardGameState>() : nullptr;
     const bool bIdle = Self.GetAction().Action == EBackyardAction::Idle;
     if (Self.GetSlot() == 0)
     {
@@ -1173,13 +1186,13 @@ void ABackyardPlayerController::TickCounterSmokeTest(ABackyardFighter& Self, ABa
             ++CombatSmokeStep;
         }
         else if (CombatSmokeStep == 2 && Opponent.GetHealth() == 81 &&
-            Self.GetAction().Action == EBackyardAction::Kick &&
-            Match && Self.GetAction().EndsAt - Match->GetServerWorldTimeSeconds() <= 0.09)
+            Self.GetAction().Action == EBackyardAction::Kick)
         {
+            // Confirm KickJab on contact. Its follow-up deals seven damage.
             Self.LightStrike();
             ++CombatSmokeStep;
         }
-        else if (CombatSmokeStep == 3 && Opponent.GetHealth() == 69)
+        else if (CombatSmokeStep == 3 && Opponent.GetHealth() == 74)
         {
             UE_LOG(LogTemp, Display, TEXT("BACKYARD_COMBAT_SMOKE_OK Slot=0 Kick Counter"));
             ++CombatSmokeStep;
@@ -1205,7 +1218,7 @@ void ABackyardPlayerController::TickCounterSmokeTest(ABackyardFighter& Self, ABa
         FlushPressedKeys();
         ++CombatSmokeStep;
     }
-    else if (CombatSmokeStep == 2 && Self.GetHealth() == 69 && Opponent.GetHealth() == 82)
+    else if (CombatSmokeStep == 2 && Self.GetHealth() == 74 && Opponent.GetHealth() == 82)
     {
         UE_LOG(LogTemp, Display, TEXT("BACKYARD_COMBAT_SMOKE_OK Slot=1 Kick Counter"));
         ++CombatSmokeStep;

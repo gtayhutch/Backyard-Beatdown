@@ -115,10 +115,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSystem11AnimationTest, "BackyardBeatdown.Syste
 
 bool FSystem11AnimationTest::RunTest(const FString&)
 {
-    auto* Mesh = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Man/Mesh/Full/SK_Man_Full_03.SK_Man_Full_03"));
+    auto* Mesh = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Characters/BackyardFighters/Bubba2/SK_Bubba2.SK_Bubba2"));
     auto* Advancing = LoadObject<UAnimSequence>(nullptr,
-        TEXT("/Game/Maps/CombatTest/Presentation/AS_Ranger_AdvancingHeavy.AS_Ranger_AdvancingHeavy"));
-    if (!TestNotNull(TEXT("Local Ranger mesh"), Mesh) || !TestNotNull(TEXT("Local advancing animation"), Advancing))
+        TEXT("/Game/Maps/CombatTest/Presentation/AS_Bubba2_AdvancingHeavy.AS_Bubba2_AdvancingHeavy"));
+    if (!TestNotNull(TEXT("Local Bubba2 mesh"), Mesh) || !TestNotNull(TEXT("Local advancing animation"), Advancing))
     {
         return false;
     }

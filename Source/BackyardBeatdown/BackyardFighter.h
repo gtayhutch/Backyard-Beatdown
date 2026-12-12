@@ -100,6 +100,8 @@ struct FBackyardFighterArt
     UPROPERTY()
     TObjectPtr<USkeletalMesh> Mesh;
 
+    bool bCombatFace = false;
+
     UPROPERTY()
     TSubclassOf<AActor> ModularVisualClass;
 
@@ -308,9 +310,6 @@ private:
 
     UPROPERTY(Replicated)
     FBackyardComboFeedback ComboFeedback;
-
-    UPROPERTY()
-    TArray<TObjectPtr<UObject>> PreloadedRosterAssets;
 
     UPROPERTY(Transient)
     TObjectPtr<UChildActorComponent> ModularVisual;

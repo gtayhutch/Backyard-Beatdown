@@ -29,6 +29,11 @@ class UBackyardFighterAnimInstance : public UAnimInstance
 
 public:
     float GetGuardWeight() const;
+    void SetBagPreview(UAnimSequenceBase* Idle)
+    {
+        CombatIdleClip = Idle;
+        bBagPreview = true;
+    }
     void SetFightMovement(const TArray<TObjectPtr<UAnimSequenceBase>>& Clips, UAnimSequenceBase* Fists)
     {
         FightMovement = Clips;
@@ -59,6 +64,7 @@ protected:
 
 private:
     friend struct FBackyardFighterAnimInstanceProxy;
+    bool bBagPreview = false;
 
     UPROPERTY(Transient)
     TObjectPtr<UBlendSpace> LocomotionBlendSpace;

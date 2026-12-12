@@ -269,6 +269,7 @@ struct FBackyardFighterAnimInstanceProxy : public FAnimInstanceProxy
             ExtractLocomotionRings(Locomotion);
         }
         CombatIdle = Owner->CombatIdleClip.Get();
+        bBagPreview = Owner->bBagPreview;
         Fists = Owner->FistPose.Get();
         GuardClip = Owner->GuardClip.Get();
         CrouchIdle = Owner->CrouchIdleClip.Get();
@@ -767,6 +768,22 @@ struct FBackyardFighterAnimInstanceProxy : public FAnimInstanceProxy
         }
         EnsureBoneMasks(BoneContainer);
 
+        if (bBagPreview && CombatIdle && CombatIdle->GetSkeleton() == ReqSkel)
+        {
+            EvaluateClipPose(CombatIdle, IdleTime + .41f, true, Output);
+            // Swing the forearm in front of the shoulder bag while still following the idle.
+            if (LeftHand.IsValid())
+            {
+                const auto Elbow = Output.Pose.GetParentBoneIndex(LeftHand);
+                if (Elbow.IsValid())
+                {
+                    Rotate(Output.Pose, Output.Pose.GetParentBoneIndex(Elbow), FRotator(0, 0, -12));
+                    Rotate(Output.Pose, Elbow, FRotator(0, 0, -13));
+                }
+            }
+            return true;
+        }
+
         // 1. Standing base: Combat stance idle cross-faded with phase-locked 8-way Walk <-> Run rings
         FPoseContext BasePose(Output);
         EvaluateClipPose(CombatIdle, bPack ? IdleTime : 0.f, bPack, BasePose);
@@ -969,6 +986,7 @@ private:
     bool bCrouching = false;
     bool bSprinting = false;
 
+    bool bBagPreview = false;
     float IdleTime = 0.0f;
     float GuardTime = 0.0f;
     float CrouchIdleTime = 0.0f;

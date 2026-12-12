@@ -14,6 +14,8 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Materials/MaterialInterface.h"
 #include "Presentation/FighterModularVisual.h"
+#include "Presentation/BackyardFighterAnimInstance.h"
+#include "Animation/AnimSequence.h"
 
 namespace
 {
@@ -58,15 +60,31 @@ namespace
             }
             Model->SetHiddenInGame(false, false);
             Model->SetSkeletalMeshAsset(Art.Mesh);
-            UAnimationAsset* Pose = (bAnimate && Art.CombatIdle) ? Art.CombatIdle.Get() : Art.Guard.Get();
-            if (!bAnimate && Art.Locomotion)
+            // The unarmed blend space at zero speed gives the lineup a relaxed standing pose.
+            UAnimationAsset* Pose = Art.Locomotion ? static_cast<UAnimationAsset*>(Art.Locomotion.Get())
+                                                   : Art.CombatIdle.Get();
+            UAnimSequence* BagIdle = bAnimate && FCString::Strcmp(BackyardCatalog::FighterFolders[Index], TEXT("Liberal")) == 0
+                ? LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Characters/BackyardFighters/Liberal/Animation/MM_Idle.MM_Idle"))
+                : nullptr;
+            if (BagIdle)
             {
-                Pose = Art.Locomotion;
+                Model->SetAnimInstanceClass(UBackyardFighterAnimInstance::StaticClass());
+                if (auto* Preview = Cast<UBackyardFighterAnimInstance>(Model->GetAnimInstance()))
+                {
+                    Preview->SetBagPreview(BagIdle);
+                }
+                else Model->PlayAnimation(Pose, true);
             }
-            Model->PlayAnimation(Pose, true);
+            else Model->PlayAnimation(Pose, true);
+            Model->ClearMorphTargets();
+            if (Art.bCombatFace)
+            {
+                Model->SetMorphTarget(TEXT("Smirk"), .86f);
+                Model->SetMorphTarget(TEXT("Scowl"), .25f);
+            }
             if (UAnimSingleNodeInstance* Animation = Model->GetSingleNodeInstance())
             {
-                Animation->SetPosition(bAnimate ? 0.04f : 0.35f, false);
+                Animation->SetPosition(bAnimate ? 0.04f + 0.37f * Index : 0.35f, false);
                 Animation->SetBlendSpacePosition(FVector::ZeroVector);
                 Animation->SetPlaying(bAnimate);
             }

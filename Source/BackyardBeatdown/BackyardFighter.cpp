@@ -47,14 +47,6 @@ namespace
             Action == EBackyardAction::Kick;
     }
 
-    void AppendValidAnim(TArray<TObjectPtr<UAnimationAsset>>& Out, UAnimationAsset* Clip)
-    {
-        if (Clip)
-        {
-            Out.Add(Clip);
-        }
-    }
-
     UAnimationAsset* PickVariantClip(const TArray<TObjectPtr<UAnimationAsset>>& Pool, UAnimationAsset* Fallback,
         uint8 Variant)
     {
@@ -66,130 +58,6 @@ namespace
             }
         }
         return Fallback;
-    }
-
-    void LoadReactionAnimations(FBackyardFighterArt& Art, const TCHAR* Fighter, const TCHAR* Directory = TEXT("Combat"))
-    {
-        const FString Folder = FString::Printf(TEXT("/Game/Characters/BackyardFighters/%s/%s"), Fighter, Directory);
-        const auto Load = [&Folder](const TCHAR* Name)
-        {
-            return LoadObject<UAnimSequenceBase>(nullptr, *FString::Printf(TEXT("%s/%s.%s"), *Folder, Name, Name));
-        };
-        Art.Guard = Load(TEXT("BB_Guard"));
-        Art.DodgeBack = Load(TEXT("BB_DodgeBack"));
-        Art.DodgeLeft = Load(TEXT("BB_DodgeLeft"));
-        Art.DodgeRight = Load(TEXT("BB_DodgeRight"));
-        Art.LightReaction = Load(TEXT("BB_LightReaction"));
-        Art.HeavyReaction = Load(TEXT("BB_HeavyReaction"));
-        Art.BlockReaction = Load(TEXT("BB_BlockReaction"));
-        Art.Fall = Load(TEXT("BB_Knockdown"));
-        Art.GetUp = Load(TEXT("BB_GetUp"));
-        Art.Kick = Load(TEXT("BB_LowKick"));
-        if (!Art.Counter)
-        {
-            Art.Counter = Load(TEXT("MM_Attack_02"));
-        }
-    }
-
-    void LoadFluidCombatClips(FBackyardFighterArt& Art, const TCHAR* FluidFighter, bool bDirectDemo = false)
-    {
-        const auto LoadFluid = [FluidFighter](const TCHAR* Name)
-        {
-            return LoadObject<UAnimSequenceBase>(nullptr, *FString::Printf(
-                TEXT("/Game/Characters/BackyardFighters/%s/FluidCombat/%s.%s"), FluidFighter, Name, Name));
-        };
-        // Start in the balanced opening stance of the unarmed punch.
-        Art.CombatIdle = Art.LightStrike;
-        if (UAnimSequenceBase* CrouchIdleClip = LoadFluid(TEXT("anim_Crouch_Idle")))
-        {
-            Art.CrouchIdle = CrouchIdleClip;
-        }
-        static const TCHAR* CrouchDirNames[8] = {
-            TEXT("anim_Crouch_Fwd_Loop"),
-            TEXT("anim_Crouch_Fwd_Right_Loop"),
-            TEXT("anim_Crouch_Right_Loop"),
-            TEXT("anim_Crouch_Bwd_Right_Loop"),
-            TEXT("anim_Crouch_Bwd_Loop"),
-            TEXT("anim_Crouch_Bwd_Left_Loop"),
-            TEXT("anim_Crouch_Left_Loop"),
-            TEXT("anim_Crouch_Fwd_Left_Loop"),
-        };
-        Art.CrouchDirections.SetNumZeroed(8);
-        for (int32 i = 0; i < 8; ++i)
-        {
-            Art.CrouchDirections[i] = LoadFluid(CrouchDirNames[i]);
-        }
-
-        // Keep evasions on the feet. The dash and roll assets contain full-body flips.
-        Art.DodgeForward = Art.DodgeBack;
-
-        Art.LightReactions.Reset();
-        Art.HeavyReactions.Reset();
-        Art.Falls.Reset();
-
-        if (bDirectDemo)
-        {
-            const auto LoadDemo = [](const TCHAR* SubPath)
-            {
-                return LoadObject<UAnimSequenceBase>(nullptr, SubPath);
-            };
-            Art.ComboStrike2 = LoadDemo(
-                TEXT("/Game/DEMO/Characters/Mannequins/Anims/Unarmed/Attack/MM_Attack_02.MM_Attack_02"));
-            Art.ComboFinisher = LoadDemo(
-                TEXT("/Game/DEMO/Characters/Mannequins/Anims/Unarmed/Attack/MM_Attack_03.MM_Attack_03"));
-            if (UAnimSequenceBase* Death = LoadDemo(
-                TEXT("/Game/DEMO/Characters/Mannequins/Anims/Death/MM_Death_Front_01.MM_Death_Front_01")))
-            {
-                Art.Fall = Death;
-                Art.Falls.Add(Death);
-            }
-            AppendValidAnim(Art.Falls, LoadDemo(
-                TEXT("/Game/DEMO/Characters/Mannequins/Anims/Death/MM_Death_Front_02.MM_Death_Front_02")));
-            AppendValidAnim(Art.Falls, LoadDemo(
-                TEXT("/Game/DEMO/Characters/Mannequins/Anims/Death/MM_Death_Front_03.MM_Death_Front_03")));
-            AppendValidAnim(Art.Falls, LoadDemo(
-                TEXT("/Game/DEMO/Characters/Mannequins/Anims/Death/MM_Death_Left_01.MM_Death_Left_01")));
-            AppendValidAnim(Art.Falls, LoadDemo(
-                TEXT("/Game/DEMO/Characters/Mannequins/Anims/Death/MM_Death_Right_01.MM_Death_Right_01")));
-            AppendValidAnim(Art.Falls, LoadDemo(
-                TEXT("/Game/DEMO/Characters/Mannequins/Anims/Death/MM_Death_Back_01.MM_Death_Back_01")));
-        }
-        else
-        {
-            const FString FighterAnimFolder = FString::Printf(
-                TEXT("/Game/Characters/BackyardFighters/%s/%s"),
-                FluidFighter,
-                FCString::Strcmp(FluidFighter, TEXT("Frey")) == 0 ? TEXT("Animation") : TEXT("Combat"));
-            Art.ComboStrike2 = LoadObject<UAnimSequenceBase>(nullptr,
-                *FString::Printf(TEXT("%s/MM_Attack_02.MM_Attack_02"), *FighterAnimFolder));
-            if (UAnimSequenceBase* Finisher = LoadFluid(TEXT("MM_Attack_03")))
-            {
-                Art.ComboFinisher = Finisher;
-            }
-            if (UAnimSequenceBase* Death = LoadFluid(TEXT("MM_Death_Front_01")))
-            {
-                Art.Fall = Death;
-                Art.Falls.Add(Death);
-            }
-            AppendValidAnim(Art.Falls, LoadFluid(TEXT("MM_Death_Front_02")));
-            AppendValidAnim(Art.Falls, LoadFluid(TEXT("MM_Death_Front_03")));
-            AppendValidAnim(Art.Falls, LoadFluid(TEXT("MM_Death_Left_01")));
-            AppendValidAnim(Art.Falls, LoadFluid(TEXT("MM_Death_Right_01")));
-            AppendValidAnim(Art.Falls, LoadFluid(TEXT("MM_Death_Back_01")));
-        }
-    }
-
-    void LoadRosterArt(FBackyardFighterArt& Art, const TCHAR* Fighter, const TCHAR* Mesh)
-    {
-        Art.Mesh = LoadObject<USkeletalMesh>(nullptr, Mesh);
-        const auto Path = [Fighter](const TCHAR* Name)
-        {
-            return FString::Printf(TEXT("/Game/Characters/BackyardFighters/%s/Animation/%s.%s"), Fighter, Name, Name);
-        };
-        Art.Locomotion = LoadObject<UBlendSpace>(nullptr, *Path(TEXT("BS_Idle_Walk_Run")));
-        Art.LightStrike = LoadObject<UAnimSequenceBase>(nullptr, *Path(TEXT("MM_Attack_01")));
-        Art.HeavyStrike = LoadObject<UAnimSequenceBase>(nullptr, *Path(TEXT("MM_ChargedAttack")));
-        LoadReactionAnimations(Art, Fighter);
     }
 
     const TCHAR* StyleClip(const BackyardCatalog::FFightingStyle& Style, EBackyardAction Action,
@@ -231,7 +99,7 @@ namespace
             auto* Clip = LoadObject<UAnimSequenceBase>(nullptr, *Path);
             if (!Clip || Clip->GetSkeleton() != Art.Mesh->GetSkeleton() || Clip->GetPlayLength() <= 0.f)
             {
-                UE_LOG(LogTemp, Warning, TEXT("Using previous animations for %s. Invalid clip %s"), Folder, *Name);
+                UE_LOG(LogTemp, Warning, TEXT("Could not bind fight pack for %s. Invalid clip %s"), Folder, *Name);
                 return false;
             }
             Clips.Add(Name, Clip);
@@ -299,79 +167,21 @@ namespace
             }
             bLoaded = true;
 
-            FBackyardFighterArt& Survival = Roster[0];
-            Survival.Mesh = LoadObject<USkeletalMesh>(nullptr,
-                TEXT("/Game/Survival_Character/Meshes/SK_Survival_Character.SK_Survival_Character"));
-            Survival.Locomotion = LoadObject<UBlendSpace>(nullptr,
-                TEXT("/Game/Characters/BackyardFighters/Survival/Animation/BS_Idle_Walk_Run.BS_Idle_Walk_Run"));
-            Survival.LightStrike = LoadObject<UAnimSequenceBase>(nullptr,
-                TEXT("/Game/Characters/BackyardFighters/Survival/Animation/MM_Attack_01.MM_Attack_01"));
-            Survival.HeavyStrike = LoadObject<UAnimSequenceBase>(nullptr,
-                TEXT("/Game/Characters/BackyardFighters/Survival/Animation/MM_ChargedAttack.MM_ChargedAttack"));
-            LoadReactionAnimations(Survival, TEXT("Survival"));
-            LoadFluidCombatClips(Survival, TEXT("Survival"));
-
-            FBackyardFighterArt& Bubba = Roster[1];
-            Bubba.Mesh = LoadObject<USkeletalMesh>(nullptr,
-                TEXT("/Game/Handyman/Meshes/Full_bodies/SK_Handyman_full_ver2.SK_Handyman_full_ver2"));
-            Bubba.Locomotion = LoadObject<UBlendSpace>(nullptr,
-                TEXT("/Game/Characters/BackyardFighters/Bubba/Animation/BS_Idle_Walk_Run.BS_Idle_Walk_Run"));
-            Bubba.LightStrike = LoadObject<UAnimSequenceBase>(nullptr,
-                TEXT("/Game/Characters/BackyardFighters/Bubba/Animation/MM_Attack_01.MM_Attack_01"));
-            Bubba.HeavyStrike = LoadObject<UAnimSequenceBase>(nullptr,
-                TEXT("/Game/Characters/BackyardFighters/Bubba/Animation/MM_ChargedAttack.MM_ChargedAttack"));
-            LoadReactionAnimations(Bubba, TEXT("Bubba"));
-            LoadFluidCombatClips(Bubba, TEXT("Bubba"));
-
-            LoadRosterArt(Roster[2], TEXT("Ranger"), TEXT("/Game/Man/Mesh/Full/SK_Man_Full_03.SK_Man_Full_03"));
-            LoadFluidCombatClips(Roster[2], TEXT("Ranger"));
-            LoadRosterArt(Roster[3], TEXT("Scout"), TEXT("/Game/Adventures_woman/Mesh/Adventures_woman/Mesh_UE5/Full/SK_UE5_Adventures_woman_Full_01.SK_UE5_Adventures_woman_Full_01"));
-            LoadFluidCombatClips(Roster[3], TEXT("Scout"));
-
-            FBackyardFighterArt& EdoCitizen = Roster[4];
-            EdoCitizen.Mesh = LoadObject<USkeletalMesh>(nullptr,
-                TEXT("/Game/EDO_CITIZEN_X/RIGS/SK_EDO_CITIZEN_X.SK_EDO_CITIZEN_X"));
-            EdoCitizen.Locomotion = LoadObject<UBlendSpace>(nullptr,
-                TEXT("/Game/DEMO/Characters/Mannequins/Anims/Unarmed/BS_Idle_Walk_Run.BS_Idle_Walk_Run"));
-            EdoCitizen.LightStrike = LoadObject<UAnimSequenceBase>(nullptr,
-                TEXT("/Game/DEMO/Characters/Mannequins/Anims/Unarmed/Attack/MM_Attack_01.MM_Attack_01"));
-            EdoCitizen.HeavyStrike = LoadObject<UAnimSequenceBase>(nullptr,
-                TEXT("/Game/DEMO/Characters/Mannequins/Anims/Unarmed/Attack/MM_ChargedAttack.MM_ChargedAttack"));
-            EdoCitizen.Counter = LoadObject<UAnimSequenceBase>(nullptr,
-                TEXT("/Game/DEMO/Characters/Mannequins/Anims/Unarmed/Attack/MM_Attack_02.MM_Attack_02"));
-            LoadReactionAnimations(EdoCitizen, TEXT("EdoCitizen"));
-            LoadFluidCombatClips(EdoCitizen, TEXT("EdoCitizen"), true);
-
-            FBackyardFighterArt& Frey = Roster[5];
-            Frey.Mesh = LoadObject<USkeletalMesh>(nullptr,
-                TEXT("/Game/MetaHumans/FreyComplete/Body/SKM_MHC_Frey_Casual_BodyMesh.SKM_MHC_Frey_Casual_BodyMesh"));
-            Frey.ModularVisualClass = LoadClass<AActor>(nullptr,
-                TEXT("/Game/MetaHumans/FreyComplete/BP_FreyComplete.BP_FreyComplete_C"));
-            Frey.Locomotion = LoadObject<UBlendSpace>(nullptr,
-                TEXT("/Game/Characters/BackyardFighters/Frey/RosterLocomotion/BS_Idle_Walk_Run.BS_Idle_Walk_Run"));
-            Frey.LightStrike = LoadObject<UAnimSequenceBase>(nullptr,
-                TEXT("/Game/Characters/BackyardFighters/Frey/Animation/MM_Attack_01.MM_Attack_01"));
-            Frey.HeavyStrike = LoadObject<UAnimSequenceBase>(nullptr,
-                TEXT("/Game/Characters/BackyardFighters/Frey/Animation/MM_ChargedAttack.MM_ChargedAttack"));
-            LoadReactionAnimations(Frey, TEXT("Frey"), TEXT("Animation"));
-            LoadFluidCombatClips(Frey, TEXT("Frey"));
-
-            FBackyardFighterArt& Daquan = Roster[6];
-            Daquan.Mesh = LoadObject<USkeletalMesh>(nullptr,
-                TEXT("/Game/MetaHumans/Daquan/Body/SKM_TestCharacter_BodyMesh.SKM_TestCharacter_BodyMesh"));
-            Daquan.ModularVisualClass = LoadClass<AActor>(nullptr,
-                TEXT("/Game/MetaHumans/Daquan/BP_Daquan.BP_Daquan_C"));
-            Daquan.Locomotion = Frey.Locomotion;
-            Daquan.LightStrike = Frey.LightStrike;
-            Daquan.HeavyStrike = Frey.HeavyStrike;
-            LoadReactionAnimations(Daquan, TEXT("Frey"), TEXT("Animation"));
-            LoadFluidCombatClips(Daquan, TEXT("Frey"));
-            const TCHAR* Folders[] = {TEXT("Survival"), TEXT("Bubba"), TEXT("Ranger"), TEXT("Scout"),
-                TEXT("EdoCitizen"), TEXT("Frey"), TEXT("Daquan")};
-            static_assert(UE_ARRAY_COUNT(Folders) == BackyardCatalog::FighterCount);
             for (int32 Index = 0; Index < BackyardCatalog::FighterCount; ++Index)
             {
-                LoadFightPack(Roster[Index], Folders[Index], BackyardCatalog::Styles[Index]);
+                const TCHAR* Folder = BackyardCatalog::FighterFolders[Index];
+                const FString Root = FString::Printf(TEXT("/Game/Characters/BackyardFighters/%s/"), Folder);
+                FBackyardFighterArt& Art = Roster[Index];
+                Art.Mesh = LoadObject<USkeletalMesh>(nullptr, *(Root + TEXT("SK_") + Folder));
+                Art.Locomotion = LoadObject<UBlendSpace>(nullptr, *(Root + TEXT("Animation/BS_Idle_Walk_Run")));
+                Art.LightStrike = LoadObject<UAnimSequenceBase>(nullptr, *(Root + TEXT("Animation/MM_Attack_01")));
+                Art.HeavyStrike = LoadObject<UAnimSequenceBase>(nullptr, *(Root + TEXT("Animation/MM_ChargedAttack")));
+                LoadFightPack(Art, Folder, BackyardCatalog::Styles[Index]);
+                Art.bCombatFace = Art.Mesh && Art.Mesh->FindMorphTarget(TEXT("Squint")) != nullptr;
+                if (!Art.Mesh || !Art.Locomotion || !Art.FistPose || Art.FightMovement.Num() != 16)
+                {
+                    UE_LOG(LogTemp, Error, TEXT("Incomplete fighter content for %s"), Folder);
+                }
             }
         }
 
@@ -487,33 +297,12 @@ ABackyardFighter::ABackyardFighter()
     Movement->GroundFriction = 7.5f;
     Movement->BrakingFrictionFactor = 1.2f;
 
-    static ConstructorHelpers::FObjectFinder<USkeletalMesh> Survival(
-        TEXT("/Game/Survival_Character/Meshes/SK_Survival_Character.SK_Survival_Character"));
-    static ConstructorHelpers::FObjectFinder<UBlendSpace> Walk(
-        TEXT("/Game/Characters/BackyardFighters/Survival/Animation/BS_Idle_Walk_Run.BS_Idle_Walk_Run"));
-    static ConstructorHelpers::FObjectFinder<UAnimSequenceBase> Light(
-        TEXT("/Game/Characters/BackyardFighters/Survival/Animation/MM_Attack_01.MM_Attack_01"));
-    static ConstructorHelpers::FObjectFinder<UAnimSequenceBase> Heavy(
-        TEXT("/Game/Characters/BackyardFighters/Survival/Animation/MM_ChargedAttack.MM_ChargedAttack"));
-    static ConstructorHelpers::FObjectFinder<USkeletalMesh> Bubba(
-        TEXT("/Game/Handyman/Meshes/Full_bodies/SK_Handyman_full_ver2.SK_Handyman_full_ver2"));
-    static ConstructorHelpers::FObjectFinder<UBlendSpace> BubbaWalk(
-        TEXT("/Game/Characters/BackyardFighters/Bubba/Animation/BS_Idle_Walk_Run.BS_Idle_Walk_Run"));
-    static ConstructorHelpers::FObjectFinder<UAnimSequenceBase> BubbaLight(
-        TEXT("/Game/Characters/BackyardFighters/Bubba/Animation/MM_Attack_01.MM_Attack_01"));
-    static ConstructorHelpers::FObjectFinder<UAnimSequenceBase> BubbaHeavy(
-        TEXT("/Game/Characters/BackyardFighters/Bubba/Animation/MM_ChargedAttack.MM_ChargedAttack"));
-    PreloadedRosterAssets = {
-        Survival.Object, Walk.Object, Light.Object, Heavy.Object,
-        Bubba.Object, BubbaWalk.Object, BubbaLight.Object, BubbaHeavy.Object
-    };
     static ConstructorHelpers::FObjectFinder<USoundWave> Impact(
         TEXT("/Game/Audio/Combat/SW_Impact.SW_Impact"));
     static ConstructorHelpers::FObjectFinder<USoundWave> GuardImpact(
         TEXT("/Game/Audio/Combat/SW_GuardImpact.SW_GuardImpact"));
     HitSound = Impact.Object;
     BlockSound = GuardImpact.Object;
-    GetMesh()->SetSkeletalMeshAsset(Survival.Object);
     GetMesh()->SetRelativeLocationAndRotation(FVector(0, 0, -94), BaseMeshRotation);
     GetMesh()->SetAnimationMode(EAnimationMode::AnimationBlueprint);
     GetMesh()->SetAnimInstanceClass(UBackyardFighterAnimInstance::StaticClass());
@@ -1334,6 +1123,7 @@ void ABackyardFighter::UpdatePresentation(float DeltaSeconds)
     if (FighterIndex != PresentedFighter)
     {
         FighterModularVisual::Remove(ModularVisual);
+        Body->ClearMorphTargets();
         Body->SetHiddenInGame(false, false);
         if (Body->GetSkeletalMeshAsset() != Art.Mesh)
         {
@@ -1366,6 +1156,31 @@ void ABackyardFighter::UpdatePresentation(float DeltaSeconds)
         PresentedComboStep = NAME_None;
         bRefreshAnimAssets = true;
         UE_LOG(LogTemp, Display, TEXT("Backyard fighter slot %d: %s"), Slot, *GetNameSafe(Art.Mesh));
+    }
+
+    if (Art.bCombatFace)
+    {
+        using A = EBackyardAction;
+        const A Action = ActionState.Action;
+        const bool bDown = Action == A::Knockdown || Action == A::Knockout;
+        const bool bHurt = bDown || Action == A::HitStun || Action == A::HeavyHitStun;
+        const bool bBrace = IsGuarding() || Action == A::BlockRecoil || Action == A::Dodge;
+        const float Effort = IsStrike(Action) ? (Action == A::LightStrike ? .63f : 1.f) : 0.f;
+        const float Time = GetWorld()->GetTimeSeconds() + Slot * 1.35f;
+        const float Breath = .5f + .5f * FMath::Sin(Time * 3.8f);
+        const float Fatigue = 1.f - float(Health) / MaxHealth;
+        const float Blink = FMath::Max(0.f, 1.f - FMath::Abs(FMath::Fmod(Time, 3.7f) - .25f) * 10.f);
+        const auto Follow = [Body, DeltaSeconds](FName Name, float Target)
+        {
+            const float From = Body->GetMorphTarget(Name);
+            const float Rate = Target > From ? 32.f : 10.f;
+            Body->SetMorphTarget(Name, FMath::Lerp(From, Target, 1.f - FMath::Exp(-Rate * DeltaSeconds)));
+        };
+        Follow(TEXT("Squint"), bHurt ? 1.f : FMath::Max(Blink, bBrace ? .52f : Effort * .46f));
+        Follow(TEXT("Scowl"), bDown ? .08f : bBrace || bHurt ? .85f : .26f + Effort * .68f);
+        Follow(TEXT("Grimace"), bHurt ? .96f : Effort * .64f);
+        Follow(TEXT("JawDrop"), bHurt ? .83f : Effort * .58f + Breath * (.09f + Fatigue * .20f));
+        Follow(TEXT("Smirk"), Action == A::Idle && !bBrace ? .56f * (1.f - Fatigue) : 0.f);
     }
 
     UBackyardFighterAnimInstance* AnimInst = Cast<UBackyardFighterAnimInstance>(Body->GetAnimInstance());

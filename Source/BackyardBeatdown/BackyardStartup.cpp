@@ -215,7 +215,7 @@ void ABackyardPlayerController::ShowSelection(EBackyardSelectionFlow Flow)
         TSharedRef<SHorizontalBox> Arenas = SNew(SHorizontalBox);
         for (int32 Index = 0; Index < BackyardCatalog::ArenaCount; ++Index)
         {
-            Arenas->AddSlot().FillWidth(1).Padding(0, 0, 5, 0)
+            Arenas->AddSlot().FillWidth(Index == 0 ? 1.32f : 1.f).Padding(0, 0, 5, 0)
             [
                 RosterOption(BackyardCatalog::ArenaNames[Index], FOnClicked::CreateUObject(this, &ThisClass::ChooseArena, Index),
                     TAttribute<bool>::CreateLambda([WeakThis, Index]()
@@ -399,7 +399,7 @@ void ABackyardPlayerController::ShowSelection(EBackyardSelectionFlow Flow)
     }
     Deck->AddSlot().AutoWidth().VAlign(VAlign_Bottom)
     [
-        SNew(SBox).WidthOverride(342)[Actions]
+        SNew(SBox).WidthOverride(470)[Actions]
     ];
     Content->AddSlot().HAlign(HAlign_Fill).VAlign(VAlign_Bottom).Padding(45, 0, 45, 25)
     [
